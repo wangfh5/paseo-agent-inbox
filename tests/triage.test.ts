@@ -6,6 +6,7 @@ import {
   customSnoozeDefaults,
   effectiveTriage,
   hasUnsettledTurn,
+  MISSING_AGENT_GRACE_MS,
   newEventSince,
   nextWakeAt,
   obsoleteKeys,
@@ -287,7 +288,7 @@ describe("record lifecycle", () => {
   const key = "srv-alpha/agent-1";
   const remoteKey = "srv-beta/agent-9";
 
-  test("obsolete records: superseded, expired, or missing from a fully listed host", () => {
+  test("obsolete records: superseded, or missing from a fully listed host past the grace", () => {
     const records = {
       [key]: settleRecord(waiting, T0),
       "srv-alpha/read": settleRecord(waiting, T0),
@@ -304,7 +305,37 @@ describe("record lifecycle", () => {
       completeHosts: new Set(["srv-alpha"]),
     };
     // srv-beta is offline: its record is kept.
-    expect(obsoleteKeys(records, observation, T0).sort()).toEqual([key, "srv-alpha/gone"].sort());
+    // A just-written record is not treated as deleted on a single missing observation.
+    expect(obsoleteKeys(records, observation, T0)).toEqual([key]);
+    expect(obsoleteKeys(records, observation, T0 + MISSING_AGENT_GRACE_MS + 1).sort()).toEqual(
+      [key, "srv-alpha/gone"].sort(),
+    );
+  });
+
+  test("a complete host that reports no agents does not wipe its records", () => {
+    const records = { "srv-alpha/quiet": settleRecord(waiting, T0) };
+    const observation = { agents: new Map(), completeHosts: new Set(["srv-alpha"]) };
+    expect(obsoleteKeys(records, observation, T0 + HOUR)).toEqual([]);
+  });
+
+  test("a settle survives the transient empty host list that used to bounce it", () => {
+    const live = agent({ status: "idle", lastUserMessageAt: "2026-11-03T09:30:00Z" });
+    const record = settleRecord(live, T0);
+    const transient = { agents: new Map(), completeHosts: new Set(["srv-alpha"]) };
+    const planned = planTriageWrite({}, [{ type: "set", key, record }], transient, T0);
+    expect(planned).toEqual({ [key]: record });
+  });
+
+  test("a settle survives a partial page where the host lists other agents", () => {
+    const live = agent({ status: "idle", lastUserMessageAt: "2026-11-03T09:30:00Z" });
+    const record = settleRecord(live, T0);
+    const partial = {
+      agents: new Map([["srv-alpha/other", agent({ status: "idle" })]]),
+      completeHosts: new Set(["srv-alpha"]),
+    };
+    expect(planTriageWrite({}, [{ type: "set", key, record }], partial, T0)).toEqual({
+      [key]: record,
+    });
   });
 
   test("records on an unreachable host expire only after the TTL", () => {
@@ -359,6 +390,46 @@ describe("record lifecycle", () => {
     expect(effectiveTriage(record, latest, T0)).toBeNull();
     const observation = { agents: new Map([[key, latest]]), completeHosts: new Set(["srv-alpha"]) };
     expect(planTriageWrite({}, [{ type: "set", key, record }], observation, T0)).toBeNull();
+  });
+
+  test("a lagging phone snapshot does not bounce the settle it just wrote", () => {
+    // The phone still showed the 09:00 turn when the user tapped at 09:30; the daemon had already
+    // moved on to the 09:25 prompt. The prompt predates the click, so the settle keeps it hidden.
+    const clickedAt = Date.parse("2026-11-03T09:30:00Z");
+    const stale = agent(finished("2026-11-03T09:00:00Z"));
+    const live = agent(
+      finished("2026-11-03T09:25:00Z", { lastUserMessageAt: "2026-11-03T09:25:00Z" }),
+    );
+    const record = settleRecord(stale, clickedAt);
+    const observation = { agents: new Map([[key, live]]), completeHosts: new Set(["srv-alpha"]) };
+    const planned = planTriageWrite({}, [{ type: "set", key, record }], observation, clickedAt);
+    expect(planned?.[key]?.sig).toEqual(signatureOf(live));
+    expect(effectiveTriage(planned?.[key], live, clickedAt)).toBe("settled");
+  });
+
+  test("a snooze from a lagging snapshot also survives", () => {
+    const clickedAt = Date.parse("2026-11-03T09:30:00Z");
+    const stale = agent(finished("2026-11-03T09:00:00Z"));
+    const live = agent(
+      finished("2026-11-03T09:25:00Z", { lastUserMessageAt: "2026-11-03T09:25:00Z" }),
+    );
+    const record = snoozeRecord(stale, clickedAt, clickedAt + HOUR);
+    const observation = { agents: new Map([[key, live]]), completeHosts: new Set(["srv-alpha"]) };
+    const planned = planTriageWrite({}, [{ type: "set", key, record }], observation, clickedAt);
+    expect(planned?.[key]?.kind).toBe("snoozed");
+    expect(effectiveTriage(planned?.[key], live, clickedAt)).toBe("snoozed");
+  });
+
+  test("an old unseen prompt is not silently folded into a settle", () => {
+    // The daemon moved on two hours ago; that is a turn the user has not seen, so it stays.
+    const clickedAt = Date.parse("2026-11-03T11:00:00Z");
+    const stale = agent(finished("2026-11-03T09:00:00Z"));
+    const live = agent(
+      finished("2026-11-03T10:30:00Z", { lastUserMessageAt: "2026-11-03T09:00:00Z" }),
+    );
+    const record = settleRecord(stale, clickedAt);
+    const observation = { agents: new Map([[key, live]]), completeHosts: new Set(["srv-alpha"]) };
+    expect(planTriageWrite({}, [{ type: "set", key, record }], observation, clickedAt)).toBeNull();
   });
 
   test("undo deletes the record", () => {

@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { type TriageRecords, triageSettings } from "../shared/triage-settings";
 import { applyOps, type Observation, planTriageWrite, type TriageOp } from "./triage";
 
-const MAX_FAILURES = 3;
+// A revision conflict is normal when the phone and the desktop both hold the inbox open, so a
+// user action is retried against the fresh document instead of being dropped after a few tries.
+const MAX_FAILURES = 8;
 
 /**
  * One write at a time per client bundle. The sidebar row and the screen both hold the store; the
@@ -67,7 +69,9 @@ export function useTriageStore(observation: Observation | null): TriageStore {
         return;
       }
       // Usually a revision conflict with another client: re-read, then re-apply the same ops.
+      // Back off a little so two clients do not keep colliding at the same instant.
       await state.reload();
+      await new Promise((resolve) => setTimeout(resolve, 300 * consecutiveFailures));
       setRetry((value) => value + 1);
     });
   }, [mountedAt, observation, pending, retry, state]);
