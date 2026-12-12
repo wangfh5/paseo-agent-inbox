@@ -278,26 +278,56 @@ export type Observation = {
 export const UNOBSERVED_RECORD_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
+ * How long a record survives after its agent stops appearing in a host's list. A list that loads
+ * but momentarily carries no agents (relay reconnect, a workspace page still loading, a filtered
+ * page) must not delete a record the user just wrote, so absence is only trusted after this grace.
+ */
+export const MISSING_AGENT_GRACE_MS = 10 * 60 * 1000;
+
+/**
  * Keys whose record can never apply again. Dropping them is what makes "a new event ends the
  * settle" permanent: without it, a permission that appeared and resolved would let an old settle
  * hide the next turn. An agent that is missing from a fully listed host was archived or deleted.
  * Agents on offline, failed or truncated hosts keep their records until the TTL.
+ *
+ * `protectedKeys` are the records the caller is writing right now. They survive a missing agent
+ * in the same write: a transient or empty snapshot must not eat the settle or snooze the user just
+ * made. A record whose agent is present is still evaluated normally, so settling from a stale card
+ * cannot hide a turn that started after it.
  */
 export function obsoleteKeys(
   records: TriageRecords,
   observation: Observation,
   now: number,
+  protectedKeys: ReadonlySet<string> = new Set(),
 ): string[] {
   const obsolete: string[] = [];
+  // A "complete" host that reports zero agents is a snapshot to distrust, not evidence of
+  // deletion: the same host may report its roster a moment later.
+  const seenHosts = new Set<string>();
+  for (const key of observation.agents.keys()) {
+    const slash = key.indexOf("/");
+    if (slash > 0) seenHosts.add(key.slice(0, slash));
+  }
   for (const [key, record] of Object.entries(records)) {
     const agent = observation.agents.get(key);
     if (agent) {
       if (agent.archivedAt || !recordHolds(record, agent, now)) obsolete.push(key);
       continue;
     }
+    if (protectedKeys.has(key)) continue;
     const serverId = key.slice(0, key.indexOf("/"));
-    if (observation.completeHosts.has(serverId)) obsolete.push(key);
-    else if (now - Date.parse(record.at) > UNOBSERVED_RECORD_TTL_MS) obsolete.push(key);
+    if (!observation.completeHosts.has(serverId)) {
+      if (now - Date.parse(record.at) > UNOBSERVED_RECORD_TTL_MS) obsolete.push(key);
+      continue;
+    }
+    if (!seenHosts.has(serverId)) {
+      // The whole host reported no agents: treat that as a snapshot to distrust, not as deletion.
+      // Fall back to the long TTL so records still do not live forever.
+      if (now - Date.parse(record.at) > UNOBSERVED_RECORD_TTL_MS) obsolete.push(key);
+      continue;
+    }
+    if (now - Date.parse(record.at) > MISSING_AGENT_GRACE_MS) obsolete.push(key);
   }
   return obsolete;
 }
@@ -320,9 +350,14 @@ export function planTriageWrite(
   observation: Observation | null,
   now: number,
 ): TriageRecords | null {
-  let next = applyOps(saved, ops);
+  // A client on a relay can hold a snapshot that is a few seconds behind the daemon. Re-sign a
+  // fresh action against the live agent when the only difference is a turn that started *before*
+  // the user acted: they settled the row they saw, and a prompt already running then is not news.
+  // A turn that starts after the click still survives (newEventSince keeps it).
+  const stamped = ops.map((op) => (op.type === "set" ? resignPredating(op, observation) : op));
+  let next = applyOps(saved, stamped);
   if (observation) {
-    const stale = obsoleteKeys(next, observation, now);
+    const stale = obsoleteKeys(next, observation, now, new Set(stamped.map((op) => op.key)));
     if (stale.length > 0)
       next = applyOps(
         next,
@@ -330,4 +365,24 @@ export function planTriageWrite(
       );
   }
   return sameRecords(next, saved) ? null : next;
+}
+
+/** A prompt this close before the click is relay lag, not a turn the user chose to skip. */
+const MAX_SNAPSHOT_LAG_MS = 15 * 60 * 1000;
+
+function resignPredating(
+  op: Extract<TriageOp, { type: "set" }>,
+  observation: Observation | null,
+): Extract<TriageOp, { type: "set" }> {
+  if (!observation) return op;
+  const agent = observation.agents.get(op.key);
+  if (!agent) return op;
+  const live = signatureOf(agent);
+  if (newEventSince(op.record.sig, live) !== "task") return op;
+  const clickedAt = Date.parse(op.record.at);
+  const promptedAt = Date.parse(live.user ?? "");
+  // Only a prompt that existed just before the click is folded in. A prompt after it stays
+  // visible, and so does one old enough that the user could reasonably have seen it already.
+  if (!(promptedAt < clickedAt && clickedAt - promptedAt <= MAX_SNAPSHOT_LAG_MS)) return op;
+  return { ...op, record: { ...op.record, sig: live } };
 }

@@ -2,6 +2,7 @@ import type { PluginPopoverProps, PluginSidebarItemProps } from "@getpaseo/plugi
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { useMemo } from "react";
 import { Pressable, Text, View } from "react-native";
+import { useAttentionBridge } from "./attention-bridge";
 import { requestAgentOpen } from "./focus-request";
 import { activityAt, type InboxItem, stateLabel } from "./inbox";
 import { age, hostColor, title } from "./monitor";
@@ -21,7 +22,10 @@ export function InboxSidebarItem({
   openScreen,
   openPopover,
 }: PluginSidebarItemProps) {
-  const { summary } = useInbox(SIDEBAR_CLOCK_MS);
+  const inbox = useInbox(SIDEBAR_CLOCK_MS);
+  const { summary } = inbox;
+  // The sidebar row is mounted for as long as the app runs, so it owns the badge.
+  useAttentionBridge(inbox);
   const label = badgeLabel(summary);
   const styles = useMemo(
     () => ({
