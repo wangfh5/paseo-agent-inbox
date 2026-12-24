@@ -1,6 +1,6 @@
-import type { usePaseo } from "@getpaseo/plugin/client";
+import type { getPaseoClient } from "@getpaseo/plugin/client";
 
-export type PaseoApi = ReturnType<typeof usePaseo>;
+export type PaseoApi = ReturnType<typeof getPaseoClient>;
 export type AgentEntry = Awaited<ReturnType<PaseoApi["agents"]["list"]>>["entries"][number];
 export type AgentSnapshot = AgentEntry["agent"];
 
@@ -96,8 +96,12 @@ export function age(since: number, now: number): string {
   return `${Math.round(hours / 24)}d`;
 }
 
+/** Since Paseo 0.22 an agent's workspace can belong to no project; Paseo's sidebar calls it this. */
+export const NO_PROJECT = "No project";
+
 export function placement(entry: AgentEntry): string {
   const { project } = entry;
+  if (!project) return NO_PROJECT;
   const workspace = project.workspaceName?.trim();
   const scope =
     workspace && workspace !== project.projectName
@@ -121,8 +125,8 @@ export function matches(entry: AgentEntry, needle: string): boolean {
     entry.agent.provider,
     entry.agent.model ?? "",
     entry.agent.cwd,
-    entry.project.projectName,
-    entry.project.workspaceName ?? "",
+    entry.project?.projectName ?? NO_PROJECT,
+    entry.project?.workspaceName ?? "",
   ]
     .join(" ")
     .toLowerCase()
