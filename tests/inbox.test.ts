@@ -9,6 +9,7 @@ import {
   relativeAge,
   type Section,
 } from "../client/inbox";
+import { NO_PROJECT, placement } from "../client/monitor";
 import { settleRecord, snoozeRecord } from "../client/triage";
 import { buildObservation } from "../client/use-inbox";
 import { ALPHA, BETA, childOf, entry, finished, permission } from "./fixtures";
@@ -193,6 +194,17 @@ describe("multiple hosts", () => {
         { showSubagents: false, now: NOW, baselineAt: NATIVE_ONLY },
       ),
     ).toHaveLength(1);
+  });
+
+  test("an agent in a workspace without a project is listed and searchable", () => {
+    const loose = { ...entry({ id: "L", title: "Loose", status: "running" }), project: null };
+    const items = deriveInbox(
+      [loose, onBeta],
+      {},
+      { showSubagents: false, now: NOW, baselineAt: NATIVE_ONLY },
+    );
+    expect(placement(loose)).toBe(NO_PROJECT);
+    expect(layout(items, {}, "no project").working).toEqual(["L"]);
   });
 
   test("searching a host label narrows to that host", () => {

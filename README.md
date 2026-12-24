@@ -83,7 +83,7 @@ It installs as `agent-inbox`, separate from `agent-monitor`, so both can run sid
 ## Development
 
 ```sh
-npm run typecheck   # tsc against @getpaseo/plugin 0.14.0
+npm run typecheck   # tsc against @getpaseo/plugin 0.22.3
 npm test            # vitest
 npm run check       # biome
 ```

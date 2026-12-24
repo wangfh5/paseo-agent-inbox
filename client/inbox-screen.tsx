@@ -31,7 +31,7 @@ import {
   type Section,
   stateLabel,
 } from "./inbox";
-import { delegatedFromServerId, title } from "./monitor";
+import { delegatedFromServerId, NO_PROJECT, title } from "./monitor";
 import { CustomSnoozeModal, SnoozeMenu } from "./snooze-menu";
 import { settleRecord, snoozeRecord } from "./triage";
 import { useInbox } from "./use-inbox";
@@ -371,6 +371,7 @@ function InboxSections({
   /** "project / workspace", the workspace dropped when it repeats the project. */
   const placeText = (item: InboxItem) => {
     const { project } = item.entry;
+    if (!project) return NO_PROJECT;
     const workspace = project.workspaceName?.trim();
     return workspace && workspace !== project.projectName
       ? `${project.projectName} / ${workspace}`
@@ -395,8 +396,8 @@ function InboxSections({
         : agent.pendingPermissions.length > 0
           ? theme.colors.statusWarning
           : theme.colors.foregroundMuted;
-    const { checkout, workspaceName } = item.entry.project;
-    const branch = checkout.isGit ? checkout.currentBranch : null;
+    const { project } = item.entry;
+    const branch = project?.checkout.isGit ? project.checkout.currentBranch : null;
     const delegatedFrom = item.host ? delegatedFromServerId(agent, item.host.serverId) : null;
     const delegatedLabel = delegatedFrom
       ? (monitor.hosts.find((host) => host.serverId === delegatedFrom)?.label ?? delegatedFrom)
@@ -404,7 +405,7 @@ function InboxSections({
     // Tertiary facts with native-style icons; each one appears only when it adds information.
     const meta = [
       multiHost && item.host ? metaItem("host", "Server", item.host.label) : null,
-      settings.showPlacement && branch && branch !== workspaceName?.trim()
+      settings.showPlacement && branch && branch !== project?.workspaceName?.trim()
         ? metaItem("branch", "GitBranch", branch)
         : null,
       depth === 0 && item.parentKey ? metaItem("subagent", "CornerDownRight", "subagent") : null,
@@ -530,7 +531,7 @@ function InboxSections({
             {name}
             <Text style={styles.lineProject}>
               {"   "}
-              {item.entry.project.projectName}
+              {item.entry.project?.projectName ?? NO_PROJECT}
             </Text>
           </Text>
           {multiHost && item.host ? (
