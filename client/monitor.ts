@@ -40,8 +40,10 @@ export function withHostScope(
     : { ...entry, hostScope: host };
 }
 
-export function workspaceLabelsOf(entry: AgentEntry): readonly string[] {
-  return (entry as ScopedAgentEntry).workspaceLabels ?? [];
+/** The labels of the agent's workspace; null when its host's workspace list did not have it. */
+export function workspaceLabelsOf(entry: AgentEntry): readonly string[] | null {
+  const labels = (entry as ScopedAgentEntry).workspaceLabels;
+  return labels ?? (entry.agent.workspaceId ? null : []);
 }
 
 export function hostOf(entry: AgentEntry): HostScope | null {

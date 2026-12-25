@@ -43,7 +43,7 @@ export type Inbox = {
   settings: InboxSettings | null;
   triage: TriageStore;
   /**
-   * Every listed agent the inbox shows (top level unless subagents are on, minus hidden labels);
+   * Every listed agent the inbox shows (top level unless subagents are on, after the label rules);
    * null while loading.
    */
   items: InboxItem[] | null;
@@ -76,6 +76,7 @@ export function useInbox(clockIntervalMs: number): Inbox {
             now,
             baselineAt: triage.baselineAt,
             hiddenLabels: settings.hiddenLabels,
+            onlyLabels: settings.onlyLabels,
           }),
     [loading, monitor.entries, now, settings, triage.baselineAt, triage.records],
   );

@@ -5,6 +5,7 @@ import {
   SettingsInput,
   type SettingsInputHandle,
   SettingsSection,
+  SettingsSelect,
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
 import { useRef } from "react";
@@ -12,12 +13,20 @@ import { Text } from "react-native";
 import {
   type InboxSettings,
   inboxSettings,
+  type LabelRule,
   labelChoices,
   labelKey,
-  toggleLabel,
+  labelRule,
+  setLabelRule,
 } from "../shared/inbox-settings";
 import { triageSettings } from "../shared/triage-settings";
 import { useAllHostsMonitor } from "./monitor-data";
+
+const LABEL_RULES: readonly { label: string; value: LabelRule }[] = [
+  { label: "Default", value: "default" },
+  { label: "Show only", value: "only" },
+  { label: "Hide", value: "hide" },
+];
 
 export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
   const prefs = useSettings(inboxSettings);
@@ -47,13 +56,12 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
     void prefs.save({ ...prefs.values, ...patch }, prefs.revision);
   const recordCount = triage.status === "ready" ? Object.keys(triage.values.records).length : 0;
   const hidden = prefs.values.hiddenLabels;
-  const hiddenKeys = new Set(hidden.map(labelKey));
   const addLabel = () => {
     const names = (newLabel.current?.getText() ?? "").split(",");
-    let next = hidden;
-    for (const name of names) if (labelKey(name)) next = toggleLabel(next, name, true);
+    let next: Pick<InboxSettings, "hiddenLabels" | "onlyLabels"> = prefs.values;
+    for (const name of names) if (labelKey(name)) next = setLabelRule(next, name, "hide");
     newLabel.current?.replaceText("");
-    if (next !== hidden) save({ hiddenLabels: next });
+    if (next !== prefs.values) save(next);
   };
 
   return (
@@ -84,16 +92,20 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
         {prefs.saveError ? <Text style={danger}>{prefs.saveError}</Text> : null}
       </SettingsSection>
-      <SettingsSection title="Hidden workspace labels">
+      <SettingsSection title="Workspace labels">
+        <Text style={muted}>
+          Once any label is set to Show only, agents in other workspaces leave the list, counts and
+          badge. Hide always wins. Subagents follow their parent.
+        </Text>
         <SettingsCard>
-          {labelChoices(labelsInUse, hidden).map((name) => (
-            <SettingsSwitch
+          {labelChoices(labelsInUse, [...hidden, ...prefs.values.onlyLabels]).map((name) => (
+            <SettingsSelect
               key={labelKey(name)}
-              label={`Hide “${name}”`}
-              hint="Its workspaces' agents and their subagents leave the list, counts and badge"
-              value={hiddenKeys.has(labelKey(name))}
+              label={name}
+              value={labelRule(prefs.values, name)}
+              options={LABEL_RULES}
               disabled={prefs.saving}
-              onValueChange={(hide) => save({ hiddenLabels: toggleLabel(hidden, name, hide) })}
+              onValueChange={(rule) => save(setLabelRule(prefs.values, name, rule))}
             />
           ))}
           <SettingsInput

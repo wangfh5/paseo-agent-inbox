@@ -2,7 +2,13 @@ import { describe, expect, test } from "vitest";
 import { attentionSummary, deriveInbox, type InboxItem } from "../client/inbox";
 import type { AgentEntry } from "../client/monitor";
 import { mergeHostAgents } from "../client/monitor-data";
-import { DEFAULT_SETTINGS, labelChoices, toggleLabel } from "../shared/inbox-settings";
+import {
+  DEFAULT_SETTINGS,
+  labelChoices,
+  labelRule,
+  setLabelRule,
+  toggleLabel,
+} from "../shared/inbox-settings";
 import { ALPHA, BETA, childOf, entry, finished } from "./fixtures";
 
 const NOW = Date.parse("2026-11-03T10:00:00.000Z");
@@ -92,7 +98,62 @@ describe("hidden workspace labels", () => {
   });
 });
 
-describe("hidden label settings helpers", () => {
+describe("only workspace labels", () => {
+  const only = (onlyLabels: string[], hiddenLabels: string[] = [], from = entries) =>
+    ids(
+      deriveInbox(
+        from,
+        {},
+        { showSubagents: true, now: NOW, baselineAt: NOW, hiddenLabels, onlyLabels },
+      ),
+    );
+
+  test("default is an empty list, which changes nothing", () => {
+    expect(DEFAULT_SETTINGS.onlyLabels).toEqual([]);
+    expect(only([])).toHaveLength(6);
+  });
+
+  test("keeps labelled workspaces and their agents' descendants, on every host", () => {
+    // `far` runs in the `work` workspace but belongs to a bot agent.
+    expect(only([" BOT "])).toEqual(["beta-bot", "far", "main", "side", "worker"]);
+    expect(only(["work"])).toEqual(["dev", "far"]);
+    expect(only(["bot", "work"])).toHaveLength(6);
+    expect(only(["unused"])).toEqual([]);
+  });
+
+  test("hidden labels win", () => {
+    expect(only(["work"], ["bot"])).toEqual(["dev"]);
+    expect(only(["bot"], ["bot"])).toEqual([]);
+  });
+
+  test("agents without a workspace are left out; agents whose labels are unknown stay", () => {
+    const data = {
+      entries: [entry({ id: "loose", workspaceId: undefined }), entry({ id: "unknown" })],
+      truncated: false,
+    };
+    const { entries: unlabelled } = mergeHostAgents([{ host: ALPHA, data }]);
+    expect(only(["bot"], [], unlabelled)).toEqual(["unknown"]);
+  });
+});
+
+describe("label settings helpers", () => {
+  test("a label has one rule at a time, matched case-insensitively", () => {
+    const start = { hiddenLabels: ["bot"], onlyLabels: ["work"] };
+    expect(["Bot", "WORK", "x"].map((name) => labelRule(start, name))).toEqual([
+      "hide",
+      "only",
+      "default",
+    ]);
+    expect(setLabelRule(start, "Bot", "only")).toEqual({
+      hiddenLabels: [],
+      onlyLabels: ["work", "Bot"],
+    });
+    expect(setLabelRule(start, "Work", "default")).toEqual({
+      hiddenLabels: ["bot"],
+      onlyLabels: [],
+    });
+  });
+
   test("choices merge labels in use with saved ones, case-insensitively", () => {
     expect(labelChoices(["Bot", "work"], ["bot", "old"])).toEqual(["Bot", "work", "old"]);
   });

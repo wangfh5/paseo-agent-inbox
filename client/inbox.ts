@@ -62,6 +62,8 @@ export function isSubagent(entry: AgentEntry): boolean {
  *
  * An agent whose workspace carries one of `hiddenLabels` is left out entirely, with every
  * descendant listed (wherever it runs), and is not counted as a subagent of anything.
+ * When `onlyLabels` is not empty, so is every agent without one of those labels on its own
+ * workspace or an ancestor's. `hiddenLabels` wins over `onlyLabels`.
  */
 export function deriveInbox(
   entries: readonly AgentEntry[],
@@ -72,9 +74,11 @@ export function deriveInbox(
     now: number;
     baselineAt: number;
     hiddenLabels?: readonly string[];
+    onlyLabels?: readonly string[];
   },
 ): InboxItem[] {
   const hiddenLabels = new Set((options.hiddenLabels ?? []).map(labelKey).filter(Boolean));
+  const onlyLabels = new Set((options.onlyLabels ?? []).map(labelKey).filter(Boolean));
   const keyOf = (entry: AgentEntry) => agentKey(hostOf(entry)?.serverId ?? "", entry.agent.id);
   const parents = new Map<AgentEntry, string>();
   const byKey = new Map<string, AgentEntry>();
@@ -83,28 +87,39 @@ export function deriveInbox(
     const parent = parentAddress(entry.agent, hostOf(entry)?.serverId ?? "");
     if (parent) parents.set(entry, agentKey(parent.serverId, parent.agentId));
   }
-  const hidden = new Map<AgentEntry, boolean>();
-  const isHidden = (entry: AgentEntry): boolean => {
-    const known = hidden.get(entry);
-    if (known !== undefined) return known;
-    hidden.set(entry, false); // A parent cycle ends here.
-    const parent = byKey.get(parents.get(entry) ?? "");
-    const result =
-      workspaceLabelsOf(entry).some((name) => hiddenLabels.has(labelKey(name))) ||
-      (parent !== undefined && isHidden(parent));
-    hidden.set(entry, result);
-    return result;
+  /** Whether `test` holds for an agent's workspace labels or those of any listed ancestor. */
+  const inherited = (test: (labels: readonly string[] | null) => boolean) => {
+    const results = new Map<AgentEntry, boolean>();
+    const visit = (entry: AgentEntry): boolean => {
+      const known = results.get(entry);
+      if (known !== undefined) return known;
+      results.set(entry, false); // A parent cycle ends here.
+      const parent = byKey.get(parents.get(entry) ?? "");
+      const result = test(workspaceLabelsOf(entry)) || (parent !== undefined && visit(parent));
+      results.set(entry, result);
+      return result;
+    };
+    return visit;
   };
+  const isHidden = inherited(
+    (labels) => labels?.some((name) => hiddenLabels.has(labelKey(name))) ?? false,
+  );
+  // Unknown labels count as a match, so a failed workspace list never hides a host's agents.
+  const isIncluded = inherited(
+    (labels) => labels?.some((name) => onlyLabels.has(labelKey(name))) ?? true,
+  );
+  const isLeftOut = (entry: AgentEntry) =>
+    (hiddenLabels.size > 0 && isHidden(entry)) || (onlyLabels.size > 0 && !isIncluded(entry));
   const subagentCounts = new Map<string, number>();
   for (const [entry, parentKey] of parents) {
-    if (hiddenLabels.size > 0 && isHidden(entry)) continue;
+    if (isLeftOut(entry)) continue;
     subagentCounts.set(parentKey, (subagentCounts.get(parentKey) ?? 0) + 1);
   }
   const items: InboxItem[] = [];
   const seen = new Set<string>();
   for (const entry of entries) {
     if (entry.agent.archivedAt) continue;
-    if (hiddenLabels.size > 0 && isHidden(entry)) continue;
+    if (isLeftOut(entry)) continue;
     const parentKey = parents.get(entry) ?? null;
     if (parentKey !== null && !options.showSubagents) continue;
     const host = hostOf(entry);
