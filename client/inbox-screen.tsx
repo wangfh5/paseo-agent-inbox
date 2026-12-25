@@ -38,7 +38,7 @@ import {
   statusOf,
 } from "./inbox";
 import { delegatedFromServerId, placeOf, title } from "./monitor";
-import { CustomSnoozeModal, InlineMenu, SnoozeMenu } from "./snooze-menu";
+import { CustomSnoozeModal, SnoozeMenu } from "./snooze-menu";
 import { settleRecord, snoozeRecord } from "./triage";
 import { useInbox } from "./use-inbox";
 
@@ -122,12 +122,14 @@ function useStyles(theme: Theme, sidebar: boolean, touch: boolean) {
     // Paseo's focus ring sits outside its target, where the scroll views here would clip it.
     const pressable = { borderRadius: 8, outlineOffset: -2 };
     const button = touch ? 36 : 24;
+    // Lines the settings icon up with the section chevrons.
+    const toolbarEnd = touch ? 5 : 10;
     return {
       surfaces,
       screen: { flex: 1, backgroundColor: surfaces.base },
       container: { flex: 1, width: "100%" as const, alignSelf: "center" as const },
       board: { flex: 1, flexDirection: "row" as const, gap: 8 },
-      boardColumn: { flex: 1, minWidth: 0, maxWidth: 640 },
+      boardColumn: { flex: 1, minWidth: 0 },
       // Keeps Working at the bottom of its column when Needs attention is collapsed.
       columnSpacer: { flex: 1 },
       paneHeader: { paddingHorizontal: 8 },
@@ -142,14 +144,21 @@ function useStyles(theme: Theme, sidebar: boolean, touch: boolean) {
       },
       spacer: { flexGrow: 1 },
 
-      toolbar: { ...row, gap: 8, paddingHorizontal: 8, paddingTop: 14, paddingBottom: 10 },
+      toolbar: {
+        ...row,
+        gap: 8,
+        paddingLeft: 8,
+        paddingRight: toolbarEnd,
+        paddingTop: 14,
+        paddingBottom: 10,
+      },
       sidebarToolbar: {
         ...row,
         gap: 2,
         minHeight: touch ? 44 : 32,
         marginBottom: 6,
         paddingLeft: 16,
-        paddingRight: touch ? 8 : 11,
+        paddingRight: toolbarEnd,
       },
       toolbarTitle: { flex: 1, color: muted, fontSize: small, lineHeight: 16 },
       searchBox: {
@@ -315,7 +324,6 @@ function InboxSections({
   const dark = isDark(theme.colors);
   const [needle, setNeedle] = useState("");
   const [searching, setSearching] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   /** The row whose actions have the keyboard focus. */
   const [focused, setFocused] = useState<string | null>(null);
@@ -683,46 +691,32 @@ function InboxSections({
     </View>
   );
 
-  const toolbar = sidebar ? (
+  const refreshAndSettings = (
     <>
-      <View style={styles.sidebarToolbar}>
-        {searching || needle ? (
-          searchBox
-        ) : (
-          <>
-            <Text style={styles.toolbarTitle} numberOfLines={1}>
-              Agent Inbox
-            </Text>
-            {iconButton("Search agents", "Search", () => setSearching(true))}
-          </>
-        )}
-        {iconButton("More actions", "Ellipsis", () => setMenuOpen((current) => !current))}
-      </View>
-      {menuOpen ? (
-        <InlineMenu
-          theme={theme}
-          groups={[
-            [
-              { id: "refresh", label: "Refresh agents", onPress: monitor.refetchAll },
-              { id: "settings", label: "Inbox settings", onPress: onOpenSettings },
-            ].map((item) => ({
-              ...item,
-              onPress: () => {
-                setMenuOpen(false);
-                item.onPress();
-              },
-            })),
-          ]}
-        />
-      ) : null}
-    </>
-  ) : (
-    <View style={styles.toolbar}>
-      {searchBox}
       {iconButton("Refresh agents", "RefreshCw", monitor.refetchAll, {
         color: monitor.isFetching ? theme.colors.accent : muted,
       })}
       {iconButton("Open inbox settings", "Settings", onOpenSettings)}
+    </>
+  );
+  const toolbar = sidebar ? (
+    <View style={styles.sidebarToolbar}>
+      {searching || needle ? (
+        searchBox
+      ) : (
+        <>
+          <Text style={styles.toolbarTitle} numberOfLines={1}>
+            Agent Inbox
+          </Text>
+          {iconButton("Search agents", "Search", () => setSearching(true))}
+        </>
+      )}
+      {refreshAndSettings}
+    </View>
+  ) : (
+    <View style={styles.toolbar}>
+      {searchBox}
+      {refreshAndSettings}
     </View>
   );
 
@@ -730,14 +724,7 @@ function InboxSections({
     <View style={styles.screen} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       <View style={[styles.container, { maxWidth: columns ? BOARD_MAX_WIDTH : COLUMN_MAX_WIDTH }]}>
         {toolbar}
-        {sidebar && (menuOpen || snoozeMenu) ? (
-          <CloseOnEscape
-            onClose={() => {
-              setMenuOpen(false);
-              setSnoozeMenu(null);
-            }}
-          />
-        ) : null}
+        {sidebar && snoozeMenu ? <CloseOnEscape onClose={() => setSnoozeMenu(null)} /> : null}
         {monitor.failedHosts.length > 0 ? (
           <Text style={styles.error}>{monitor.failedHosts.join(", ")} unreachable</Text>
         ) : null}

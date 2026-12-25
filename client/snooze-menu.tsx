@@ -13,10 +13,10 @@ import {
 
 type Theme = PluginSurfaceProps["theme"];
 
-export type MenuItem = { id: string; label: string; detail?: string; onPress(): void };
+type MenuItem = { id: string; label: string; detail?: string; onPress(): void };
 
-/** A menu drawn in place, below what opened it: label on the left, detail on the right. */
-export function InlineMenu({ theme, groups }: { theme: Theme; groups: MenuItem[][] }) {
+/** A menu drawn in place, below the row that opened it: label on the left, detail on the right. */
+function InlineMenu({ theme, groups }: { theme: Theme; groups: MenuItem[][] }) {
   const styles = useMemo(
     () => ({
       menu: {
