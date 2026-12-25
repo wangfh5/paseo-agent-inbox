@@ -183,6 +183,9 @@ describe("hidden title starts", () => {
     expect(
       titleTags(["[Slack] a", " [slack] b", "[Handoff] c", "Fix [this]", "[]", "[ open", ""]),
     ).toEqual(["[Handoff]", "[Slack]"]);
+    expect(
+      titleTags(["【周报】十二月", "［飞书］你好", "【 没写完", "说明【周报】"]).sort(),
+    ).toEqual(["【周报】", "［飞书］"].sort());
   });
 });
 

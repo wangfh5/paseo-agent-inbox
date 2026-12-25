@@ -91,8 +91,10 @@ export function titleStartsWith(title: string, start: string): boolean {
   return key !== "" && labelKey(title).startsWith(key);
 }
 
-/** The bracketed tags titles start with, such as "[Slack]", once each and sorted. */
+/** The bracketed tags titles start with, such as "[Slack]" or "【Slack】", once each and sorted. */
 export function titleTags(titles: readonly string[]): string[] {
-  const tags = titles.flatMap((title) => title.match(/^\s*(\[[^[\]]+\])/)?.[1] ?? []);
+  const tags = titles.flatMap(
+    (title) => title.match(/^\s*(\[[^[\]]+\]|【[^【】]+】|［[^［］]+］)/)?.[1] ?? [],
+  );
   return labelChoices(tags, []).sort((left, right) => left.localeCompare(right));
 }

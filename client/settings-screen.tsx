@@ -36,13 +36,13 @@ const styles = {
   chipInput: { fontSize: 13, minWidth: 110, borderStyle: "dashed" },
 } as const;
 
-/** Names to switch on and off; with `addLabel`, a last chip takes a typed one. */
+/** Names to switch on and off; the last chip takes a typed one. */
 function Chips(props: {
   theme: PluginSurfaceProps["theme"];
   names: readonly string[];
   picked: readonly string[];
   disabled: boolean;
-  addLabel?: string;
+  addLabel: string;
   onChange: (picked: string[]) => void;
 }) {
   const { colors } = props.theme;
@@ -81,25 +81,23 @@ function Chips(props: {
           </Pressable>
         );
       })}
-      {props.addLabel ? (
-        <TextInput
-          style={[
-            styles.chip,
-            styles.chipInput,
-            { borderColor: colors.border, color: colors.foreground },
-          ]}
-          value={draft}
-          onChangeText={setDraft}
-          onBlur={add}
-          editable={!props.disabled}
-          placeholder={props.addLabel}
-          placeholderTextColor={colors.foregroundMuted}
-          accessibilityLabel={props.addLabel}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="done"
-        />
-      ) : null}
+      <TextInput
+        style={[
+          styles.chip,
+          styles.chipInput,
+          { borderColor: colors.border, color: colors.foreground },
+        ]}
+        value={draft}
+        onChangeText={setDraft}
+        onBlur={add}
+        editable={!props.disabled}
+        placeholder={props.addLabel}
+        placeholderTextColor={colors.foregroundMuted}
+        accessibilityLabel={props.addLabel}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="done"
+      />
     </View>
   );
 }
@@ -135,17 +133,14 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
   const pickedKey = mode === "only" ? "onlyLabels" : "hiddenLabels";
   const picked = prefs.values[pickedKey];
   const { hiddenTitles } = prefs.values;
-  const labels = mode === "all" ? [] : labelChoices(labelsInUse, picked);
   const modeHint =
     mode === "all"
       ? "Agents from every workspace are listed"
-      : labels.length === 0
-        ? "No workspace has a label yet, so all agents are listed"
-        : picked.length === 0
-          ? "Select labels below. Until then, all agents are listed"
-          : mode === "only"
-            ? "Agents in other workspaces are not listed or counted"
-            : "Agents in workspaces with a selected label are not listed or counted";
+      : picked.length === 0
+        ? "Select or add labels. Until then, all agents are listed"
+        : mode === "only"
+          ? "Agents in other workspaces are not listed or counted"
+          : "Agents in workspaces with a selected label are not listed or counted";
 
   return (
     <>
@@ -185,15 +180,16 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
             disabled={prefs.saving}
             onValueChange={(labelMode) => save({ labelMode })}
           />
-          {labels.length > 0 ? (
+          {mode === "all" ? null : (
             <Chips
               theme={theme}
-              names={labels}
+              names={labelChoices(labelsInUse, picked)}
               picked={picked}
               disabled={prefs.saving}
+              addLabel="Other label…"
               onChange={(next) => save({ labelMode: mode, [pickedKey]: next })}
             />
-          ) : null}
+          )}
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title="Titles">
