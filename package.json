@@ -1,7 +1,7 @@
 {
   "name": "paseo-agent-inbox",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Paseo's sidebar lists workspaces; this inbox lists agents, as a dashboard or as your sidebar. See what needs you across all hosts, then Settle or Snooze it.",
   "license": "MIT",
