@@ -22,7 +22,7 @@ import {
 } from "react-native";
 import type { InboxSettings } from "../shared/inbox-settings";
 import { AgentIcon } from "./agent-icon";
-import { identityColor, isDark, statusColor, surfacesOf } from "./colors";
+import { hostColor, isDark, statusColor, surfacesOf } from "./colors";
 import { peekAgentOpen, takeAgentOpen } from "./focus-request";
 import {
   activityAt,
@@ -46,6 +46,7 @@ const CLOCK_INTERVAL_MS = 15_000;
 const SIDEBAR_CLOCK_MS = 60_000;
 /** Single-column width, so rows never stretch across a wide window. */
 const COLUMN_MAX_WIDTH = 560;
+const SEARCH_MAX_WIDTH = 360;
 /** At this screen width and above, sections sit side by side in two columns. */
 const BOARD_MIN_WIDTH = 720;
 const BOARD_MAX_WIDTH = 1320;
@@ -157,8 +158,10 @@ function useStyles(theme: Theme, sidebar: boolean, touch: boolean) {
         paddingHorizontal: 10,
         minHeight: 34,
         borderRadius: 8,
-        backgroundColor: surfaces.hover,
+        backgroundColor: surfaces.field,
       },
+      // Across both columns, a full-width field would be the heaviest thing on the screen.
+      searchBoxWide: { maxWidth: SEARCH_MAX_WIDTH, marginRight: "auto" as const },
       // Lines its icon up with the rows' icons.
       sidebarSearchBox: { minHeight: 28, marginLeft: -8, paddingHorizontal: 8 },
       // A web input keeps its default width unless it may shrink, and would push the icon out.
@@ -426,9 +429,9 @@ function InboxSections({
       monitor.hosts.find((other) => other.serverId === delegatedFrom)?.label ?? delegatedFrom;
     return [
       multiHost && host
-        ? metaItem("host", "Server", host.label, identityColor(host.serverId, dark))
+        ? metaItem("host", "Server", host.label, hostColor(host.serverId, monitor.hostHues, dark))
         : null,
-      settings.showPlacement ? metaItem("place", null, place) : null,
+      settings.showPlacement && place ? metaItem("place", null, place) : null,
       settings.showPlacement && branch ? metaItem("branch", "GitBranch", branch) : null,
       depth === 0 && item.parentKey ? metaItem("subagent", "CornerDownRight", "subagent") : null,
       delegatedLabel ? metaItem("delegated", "ArrowLeftRight", `from ${delegatedLabel}`) : null,
@@ -642,7 +645,12 @@ function InboxSections({
   }
 
   const searchBox = (
-    <View style={[styles.searchBox, sidebar && styles.sidebarSearchBox]}>
+    <View
+      style={[
+        styles.searchBox,
+        sidebar ? styles.sidebarSearchBox : columns && styles.searchBoxWide,
+      ]}
+    >
       <Icon name="Search" size={14} color={muted} />
       <TextInput
         style={styles.searchInput}

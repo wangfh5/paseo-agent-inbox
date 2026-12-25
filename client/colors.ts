@@ -43,6 +43,8 @@ export function surfacesOf(colors: Colors, sidebar: boolean) {
     base,
     hover: mix(base, colors.foreground, dark ? 0.04 : 0.07),
     active: mix(base, colors.foreground, dark ? 0.08 : 0.135),
+    /** The search field: just enough to see where to click. */
+    field: mix(base, colors.foreground, 0.04),
     /** For times, one step quieter than muted text. */
     faint: mix(colors.foregroundMuted, base, 0.3),
   };
@@ -68,12 +70,50 @@ const IDENTITY_COLORS = [
   ["#974168", "#d87da3"],
 ] as const;
 
-/** A stable color for a host or project, derived from its id. */
-export function identityColor(id: string, dark: boolean): string {
+function hashOf(id: string): number {
   let hash = 0;
   for (let index = 0; index < id.length; index += 1) {
     hash = (hash * 31 + id.charCodeAt(index)) | 0;
   }
-  const pair = IDENTITY_COLORS[Math.abs(hash) % IDENTITY_COLORS.length] ?? IDENTITY_COLORS[0];
+  return Math.abs(hash);
+}
+
+/** A stable color for a project, derived from its id. */
+export function identityColor(id: string, dark: boolean): string {
+  const pair = IDENTITY_COLORS[hashOf(id) % IDENTITY_COLORS.length] ?? IDENTITY_COLORS[0];
+  return pair[dark ? 1 : 0];
+}
+
+/**
+ * Teal, violet, blue and indigo, as [on light, on dark]. A host's name repeats on every row, so
+ * these are muted, equally bright, and clear of the status colors: no orange, red, pink or green,
+ * and a blue much grayer than the running one.
+ */
+const HOST_COLORS = [
+  ["#017272", "#65b0b0"],
+  ["#6f568a", "#ad96c7"],
+  ["#426593", "#83a4d0"],
+  ["#5b5d93", "#999cd0"],
+] as const;
+
+/** Which color each host has. Pass every configured host, so one going offline changes nothing. */
+export type HostHues = ReadonlyMap<string, number>;
+
+/** Picks each host's color from its id, moving on to the next free one when it is taken. */
+export function assignHostHues(serverIds: readonly string[]): HostHues {
+  const hues = new Map<string, number>();
+  const taken = new Set<number>();
+  for (const id of [...new Set(serverIds)].sort()) {
+    if (taken.size === HOST_COLORS.length) taken.clear();
+    let hue = hashOf(id) % HOST_COLORS.length;
+    while (taken.has(hue)) hue = (hue + 1) % HOST_COLORS.length;
+    taken.add(hue);
+    hues.set(id, hue);
+  }
+  return hues;
+}
+
+export function hostColor(serverId: string, hues: HostHues, dark: boolean): string {
+  const pair = HOST_COLORS[hues.get(serverId) ?? 0] ?? HOST_COLORS[0];
   return pair[dark ? 1 : 0];
 }

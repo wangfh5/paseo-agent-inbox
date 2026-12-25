@@ -10,7 +10,7 @@ import {
   type Section,
   statusOf,
 } from "../client/inbox";
-import { NO_PROJECT, placeOf } from "../client/monitor";
+import { placeOf, withHostScope } from "../client/monitor";
 import { settleRecord, snoozeRecord } from "../client/triage";
 import { buildObservation } from "../client/use-inbox";
 import { ALPHA, BETA, childOf, entry, finished, permission } from "./fixtures";
@@ -204,7 +204,10 @@ describe("multiple hosts", () => {
       {},
       { showSubagents: false, now: NOW, baselineAt: NATIVE_ONLY },
     );
-    expect(placeOf(loose)).toEqual({ place: NO_PROJECT, branch: null });
+    const named = (name: string) => placeOf(withHostScope(loose, ALPHA, { name, labels: [] }));
+    expect(placeOf(loose)).toEqual({ place: null, branch: null });
+    expect(named("Scratch notes").place).toBe("Scratch notes");
+    expect(named("loose").place).toBeNull();
     expect(layout(items, {}, "no project").working).toEqual(["L"]);
   });
 

@@ -2,7 +2,7 @@ import type { PluginPopoverProps, PluginSidebarItemProps } from "@getpaseo/plugi
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { useMemo } from "react";
 import { Pressable, Text, View } from "react-native";
-import { identityColor, isDark } from "./colors";
+import { hostColor, isDark } from "./colors";
 import { requestAgentOpen } from "./focus-request";
 import { activityAt, type InboxItem, stateLabel } from "./inbox";
 import { age, title } from "./monitor";
@@ -69,7 +69,7 @@ function openAgent(openScreen: PluginPopoverProps["openScreen"], item: InboxItem
 
 /** The attention queue, from the same derivation as the badge and the screen. */
 function AttentionPopover({ theme, layout, openScreen, close }: PluginPopoverProps) {
-  const { items, summary, now } = useInbox(SIDEBAR_CLOCK_MS);
+  const { items, summary, now, monitor } = useInbox(SIDEBAR_CLOCK_MS);
   const queue = useMemo(
     () =>
       (items ?? [])
@@ -116,7 +116,7 @@ function AttentionPopover({ theme, layout, openScreen, close }: PluginPopoverPro
       </Text>
       {shown.map((item) => {
         const color = item.host
-          ? identityColor(item.host.serverId, isDark(theme.colors))
+          ? hostColor(item.host.serverId, monitor.hostHues, isDark(theme.colors))
           : theme.colors.foregroundMuted;
         return (
           <Pressable
