@@ -28,7 +28,13 @@ function host({ sidebarView = true } = {}) {
       return register("addCommandCenterItem")(command);
     },
     ...(sidebarView
-      ? { addSidebarView: register("addSidebarView"), sidebarView: { toggle } }
+      ? {
+          addSidebarView: register("addSidebarView"),
+          addAction: register("addAction"),
+          addKeybinding: ({ action }: { action: string }) =>
+            register("addKeybinding")({ id: action }),
+          sidebarView: { toggle },
+        }
       : null),
   } as unknown as PluginClientContext;
   return { client, registered, removed, commands, toggle };
@@ -46,6 +52,8 @@ describe("client entry", () => {
       "addCommandCenterItem:configure-inbox",
       "addSidebarView:inbox",
       "addCommandCenterItem:toggle-inbox-sidebar",
+      "addAction:menu.close",
+      "addKeybinding:menu.close",
     ]);
     cleanup();
     expect(removed.sort()).toEqual([...registered].sort());
@@ -63,7 +71,9 @@ describe("client entry", () => {
     const { client, registered, removed } = host({ sidebarView: false });
     const cleanup = contribute(client);
     expect(registered).toContain("addScreen:inbox");
-    expect(registered.join()).not.toMatch(/addSidebarView|toggle-inbox-sidebar/);
+    expect(registered.join()).not.toMatch(
+      /addSidebarView|toggle-inbox-sidebar|addAction|addKeybinding/,
+    );
     cleanup();
     expect(removed.sort()).toEqual([...registered].sort());
   });

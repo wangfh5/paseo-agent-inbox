@@ -116,7 +116,7 @@ function AttentionPopover({ theme, layout, openScreen, close }: PluginPopoverPro
       </Text>
       {shown.map((item) => {
         const color = item.host
-          ? hostColor(item.host.serverId, monitor.hostHues, isDark(theme.colors))
+          ? hostColor(item.host.serverId, monitor.hostIds, isDark(theme.colors))
           : theme.colors.foregroundMuted;
         return (
           <Pressable

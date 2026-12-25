@@ -2,7 +2,6 @@ import { getPaseoClient, useHosts } from "@getpaseo/plugin/client";
 import { focusManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { labelKey } from "../shared/inbox-settings";
-import { assignHostHues, type HostHues } from "./colors";
 import {
   createDebouncedInvalidator,
   observeDirectoryInvalidation,
@@ -92,8 +91,8 @@ export function inArchivedWorkspace(
 export type MultiHostMonitor = {
   /** Online hosts in a stable order. */
   hosts: HostScope[];
-  /** The color of every configured host, online or not. */
-  hostHues: HostHues;
+  /** Every configured host's id, online or not, sorted; `hostColor` goes by it. */
+  hostIds: string[];
   /** Entries from every host, tagged with the host they were listed from. */
   entries: AgentEntry[];
   /** True when any host's agent list hit the page cap. */
@@ -185,7 +184,7 @@ export function useAllHostsMonitor(): MultiHostMonitor {
         .sort((left, right) => left.serverId.localeCompare(right.serverId)),
     [hosts],
   );
-  const hostHues = useMemo(() => assignHostHues(hosts.map((host) => host.serverId)), [hosts]);
+  const hostIds = useMemo(() => [...new Set(hosts.map((host) => host.serverId))].sort(), [hosts]);
   const queryClient = useQueryClient();
   const queryKey = useMemo(
     () => ["agent-inbox", "agents", "all", online.map((host) => host.serverId).join(",")],
@@ -251,7 +250,7 @@ export function useAllHostsMonitor(): MultiHostMonitor {
   const data = query.data;
   return {
     hosts: online,
-    hostHues,
+    hostIds,
     entries: data?.entries ?? [],
     truncated: data?.truncated ?? false,
     failedHosts: data?.failedHosts ?? [],

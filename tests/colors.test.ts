@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { assignHostHues, hostColor, isDark, mix, surfacesOf } from "../client/colors";
+import { hostColor, isDark, mix, surfacesOf } from "../client/colors";
 
 type Colors = Parameters<typeof surfacesOf>[0];
 const light = {
@@ -36,21 +36,14 @@ describe("colors", () => {
     expect(mix("rgb(0,0,0)", "#ffffff", 0.5)).toBe("rgb(0,0,0)");
   });
 
-  test("gives hosts different colors while there are unused ones", () => {
-    for (let run = 0; run < 50; run += 1) {
-      const ids = ["a", "b", "c", "d"].map((name) => `srv-${run}-${name}`);
-      const hues = assignHostHues(ids);
-      for (const theme of [true, false])
-        expect(new Set(ids.map((id) => hostColor(id, hues, theme))).size).toBe(4);
-      expect(assignHostHues([...ids].reverse())).toEqual(hues);
-      // A fifth host has to repeat one, and nothing is left without a color.
-      expect(assignHostHues([...ids, "srv-z"]).size).toBe(5);
-    }
-  });
-
-  test("a host has its own shade per theme", () => {
+  test("hosts share a color only when there are more hosts than colors", () => {
     expect(isDark(dark)).toBe(true);
-    const hues = assignHostHues(["srv-a"]);
-    expect(hostColor("srv-a", hues, true)).not.toBe(hostColor("srv-a", hues, false));
+    const ids = ["a", "b", "c", "d", "e"];
+    for (const theme of [true, false]) {
+      const colors = ids.map((id) => hostColor(id, ids, theme));
+      expect(new Set(colors.slice(0, 4)).size).toBe(4);
+      expect(colors[4]).toBe(colors[0]);
+    }
+    expect(hostColor("a", ids, true)).not.toBe(hostColor("a", ids, false));
   });
 });

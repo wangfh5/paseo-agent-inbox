@@ -70,17 +70,13 @@ const IDENTITY_COLORS = [
   ["#974168", "#d87da3"],
 ] as const;
 
-function hashOf(id: string): number {
+/** A stable color for a project, derived from its id. */
+export function identityColor(id: string, dark: boolean): string {
   let hash = 0;
   for (let index = 0; index < id.length; index += 1) {
     hash = (hash * 31 + id.charCodeAt(index)) | 0;
   }
-  return Math.abs(hash);
-}
-
-/** A stable color for a project, derived from its id. */
-export function identityColor(id: string, dark: boolean): string {
-  const pair = IDENTITY_COLORS[hashOf(id) % IDENTITY_COLORS.length] ?? IDENTITY_COLORS[0];
+  const pair = IDENTITY_COLORS[Math.abs(hash) % IDENTITY_COLORS.length] ?? IDENTITY_COLORS[0];
   return pair[dark ? 1 : 0];
 }
 
@@ -96,24 +92,12 @@ const HOST_COLORS = [
   ["#5b5d93", "#999cd0"],
 ] as const;
 
-/** Which color each host has. Pass every configured host, so one going offline changes nothing. */
-export type HostHues = ReadonlyMap<string, number>;
-
-/** Picks each host's color from its id, moving on to the next free one when it is taken. */
-export function assignHostHues(serverIds: readonly string[]): HostHues {
-  const hues = new Map<string, number>();
-  const taken = new Set<number>();
-  for (const id of [...new Set(serverIds)].sort()) {
-    if (taken.size === HOST_COLORS.length) taken.clear();
-    let hue = hashOf(id) % HOST_COLORS.length;
-    while (taken.has(hue)) hue = (hue + 1) % HOST_COLORS.length;
-    taken.add(hue);
-    hues.set(id, hue);
-  }
-  return hues;
-}
-
-export function hostColor(serverId: string, hues: HostHues, dark: boolean): string {
-  const pair = HOST_COLORS[hues.get(serverId) ?? 0] ?? HOST_COLORS[0];
+/**
+ * A host's color, by its place in `hostIds`: every configured host, sorted, so one going offline
+ * changes nothing. Hosts share a color only when there are more hosts than colors.
+ */
+export function hostColor(serverId: string, hostIds: readonly string[], dark: boolean): string {
+  const index = Math.max(0, hostIds.indexOf(serverId));
+  const pair = HOST_COLORS[index % HOST_COLORS.length] ?? HOST_COLORS[0];
   return pair[dark ? 1 : 0];
 }
