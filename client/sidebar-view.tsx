@@ -1,5 +1,5 @@
 import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { InboxView } from "./inbox-screen";
 import { agentKey } from "./monitor";
 
@@ -13,12 +13,7 @@ export function InboxSidebarView({
   navigation,
   dismiss,
   openSettings,
-  showWorkspaces,
-}: PluginSidebarViewProps & {
-  openSettings(): void;
-  /** Back to Paseo's own list. Its commands are only offered on pages of the plugin's host. */
-  showWorkspaces(): void;
-}) {
+}: PluginSidebarViewProps & { openSettings(): void }) {
   // A sidebar view navigates by ref, and spans hosts, so there is no default host to fall back to.
   const openAgent = useCallback(
     ({ agentId, serverId }: { agentId: string; serverId?: string }) => {
@@ -33,10 +28,6 @@ export function InboxSidebarView({
     [navigation],
   );
   const activeAgentKey = active.agent ? agentKey(active.agent.hostId, active.agent.id) : null;
-  const sidebar = useMemo(
-    () => ({ activeAgentKey, showWorkspaces }),
-    [activeAgentKey, showWorkspaces],
-  );
   return (
     <InboxView
       theme={theme}
@@ -46,7 +37,7 @@ export function InboxSidebarView({
         openSettings();
         dismiss();
       }}
-      sidebar={sidebar}
+      sidebar={{ activeAgentKey }}
     />
   );
 }
