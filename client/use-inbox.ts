@@ -7,7 +7,7 @@ import {
   labelFilterOf,
 } from "../shared/inbox-settings";
 import type { TriageRecords } from "../shared/triage-settings";
-import { attentionSummary, deriveInbox, type InboxItem } from "./inbox";
+import { attentionSummary, deriveInbox, type InboxItem, surfaceSubagentRequests } from "./inbox";
 import { type AgentEntry, agentKey, hostOf } from "./monitor";
 import { type MultiHostMonitor, useAllHostsMonitor } from "./monitor-data";
 import { type AttentionSource, nextWakeAt, type Observation } from "./triage";
@@ -61,21 +61,31 @@ export function useInbox(clockIntervalMs: number): Inbox {
   const monitor = useAllHostsMonitor();
   const prefs = useSettings(inboxSettings);
   const loading = monitor.isPending || monitor.isPlaceholderData;
-  const observation = useMemo(
-    () =>
-      loading ? null : buildObservation(monitor.entries, monitor.completeHosts, monitor.observedAt),
-    [loading, monitor.entries, monitor.completeHosts, monitor.observedAt],
-  );
-  const triage = useTriageStore(observation);
-  const now = useClock(clockIntervalMs, triage.records);
   // Unreadable preferences fall back to defaults instead of blanking the inbox.
   const settings =
     prefs.status === "ready" ? prefs.values : prefs.status === "loading" ? null : DEFAULT_SETTINGS;
+  // Shared by the list and the record pruning, so both see the same events.
+  const entries = useMemo(
+    () =>
+      !settings || settings.showSubagents
+        ? monitor.entries
+        : surfaceSubagentRequests(monitor.entries, {
+            labelFilter: labelFilterOf(settings),
+            hiddenTitles: settings.hiddenTitles,
+          }),
+    [monitor.entries, settings],
+  );
+  const observation = useMemo(
+    () => (loading ? null : buildObservation(entries, monitor.completeHosts, monitor.observedAt)),
+    [loading, entries, monitor.completeHosts, monitor.observedAt],
+  );
+  const triage = useTriageStore(observation);
+  const now = useClock(clockIntervalMs, triage.records);
   const items = useMemo(
     () =>
       loading || !settings || !triage.records || triage.baselineAt === null
         ? null
-        : deriveInbox(monitor.entries, triage.records, {
+        : deriveInbox(entries, triage.records, {
             showSubagents: settings.showSubagents,
             muteAutomatedCompletions: settings.muteAutomatedCompletions,
             now,
@@ -83,7 +93,7 @@ export function useInbox(clockIntervalMs: number): Inbox {
             labelFilter: labelFilterOf(settings),
             hiddenTitles: settings.hiddenTitles,
           }),
-    [loading, monitor.entries, now, settings, triage.baselineAt, triage.records],
+    [entries, loading, now, settings, triage.baselineAt, triage.records],
   );
   const summary = useMemo(
     () =>

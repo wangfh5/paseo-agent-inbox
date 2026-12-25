@@ -11,9 +11,12 @@ export type AttentionSource = {
   createdAt?: string;
   lastError?: string;
   archivedAt?: string | null;
+  /** How many subagents, background jobs and PR watches the agent waits on. Paseo 0.21+. */
+  waitingOn?: number;
+  backgroundWork?: { count: number; runningCount?: number };
 };
 
-export type BaseState = "attention" | "running" | "idle";
+export type BaseState = "attention" | "running" | "waiting" | "idle";
 
 function hasPermissionOrError(agent: AttentionSource): boolean {
   return (
@@ -24,10 +27,23 @@ function hasPermissionOrError(agent: AttentionSource): boolean {
   );
 }
 
-/** Match Paseo's deriveAgentStateBucket order. Closed agents can still have unread results. */
+/**
+ * Paseo's `getAgentWaitingOn`, which a client bundle cannot import. Older hosts send only the
+ * background work, and hosts older still send neither.
+ */
+function isWaiting(agent: AttentionSource): boolean {
+  const { waitingOn, backgroundWork } = agent;
+  return (waitingOn ?? backgroundWork?.runningCount ?? backgroundWork?.count ?? 0) > 0;
+}
+
+/**
+ * Match Paseo's deriveAgentStateBucket order. A turn that ended while the agent still waits on
+ * something is not its result yet. Closed agents can still have unread results.
+ */
 export function baseStateOf(agent: AttentionSource): BaseState {
   if (hasPermissionOrError(agent)) return "attention";
   if (agent.status === "running" || agent.status === "initializing") return "running";
+  if (isWaiting(agent)) return "waiting";
   if (agent.requiresAttention) return "attention";
   return "idle";
 }
@@ -80,8 +96,9 @@ export function wakesSnooze(event: NewEvent | null): boolean {
 
 export type TriageState = "settled" | "snoozed" | null;
 
-function isRunning(agent: AttentionSource): boolean {
-  return baseStateOf(agent) === "running";
+/** Running a turn, or waiting on something it started: either way there is no result yet. */
+export function isBusy(state: BaseState): boolean {
+  return state === "running" || state === "waiting";
 }
 
 /**
@@ -92,7 +109,7 @@ function isRunning(agent: AttentionSource): boolean {
  * idle agents do not flood the queue.
  */
 export function hasUnsettledTurn(agent: AttentionSource, baselineAt: number): boolean {
-  if (isRunning(agent)) return false;
+  if (isBusy(baseStateOf(agent))) return false;
   const startedAt = Date.parse(agent.lastUserMessageAt ?? agent.createdAt ?? "");
   return startedAt > baselineAt;
 }
@@ -100,7 +117,7 @@ export function hasUnsettledTurn(agent: AttentionSource, baselineAt: number): bo
 /**
  * Whether the inbox would show this agent in Needs attention without any triage record: Paseo's
  * own attention (a pending permission, an error, an unread finished turn) or a turn the user has
- * not settled. Running agents are working, not waiting.
+ * not settled. Agents that run or wait on something they started are working.
  */
 export function wantsAttention(
   agent: AttentionSource,
@@ -114,7 +131,7 @@ export function wantsAttention(
 }
 
 /**
- * Whether a record still holds, ignoring whether the agent is running right now. A record holds
+ * Whether a record still holds, ignoring whether the agent is running or waiting right now. A record holds
  * until the agent shows a new event (a user prompt, a permission request or an error); reading the
  * chat is not an event, nor is a heartbeat or other automated turn finishing. A snooze also ends at
  * its wake time, after which those automated turns surface again through Paseo's unread flag.
@@ -127,13 +144,13 @@ export function recordHolds(record: TriageRecord, agent: AttentionSource, now: n
   return !wakesSnooze(newEventSince(record.sig, signatureOf(agent)));
 }
 
-/** The user's triage of this agent as shown now. A running agent shows as working instead. */
+/** The user's triage of this agent as shown now. A busy agent shows as working instead. */
 export function effectiveTriage(
   record: TriageRecord | undefined,
   agent: AttentionSource,
   now: number,
 ): TriageState {
-  if (!record || isRunning(agent)) return null;
+  if (!record || isBusy(baseStateOf(agent))) return null;
   return recordHolds(record, agent, now) ? record.kind : null;
 }
 

@@ -3,7 +3,7 @@ Paseo 自带的侧栏是 **workspace** 的侧栏，不是 agent 的侧栏（agen
 设计上刻意保持极简。它借鉴了 [T3 Code](https://github.com/pingdotgg/t3code) 的侧栏，做成收件箱的形式，每个 agent 都在四个区块之一：
 
 - **Needs attention**：等你审批权限、出错，或已完成但你还没有 Settle。
-- **Working**：正在运行。
+- **Working**：正在运行，或在等待它启动的工作，例如子 agent 或后台命令。
 - **Snoozed**：推迟到你选定的时间再处理。
 - **Settled**：已经处理完，或空闲且没有待办。
 
@@ -16,6 +16,8 @@ Paseo 自带的侧栏是 **workspace** 的侧栏，不是 agent 的侧栏（agen
 收件箱也可以代替 Paseo 的 workspace 列表，直接当侧栏用：在 Settings > Sidebar > Sidebar view 里选 **Agent inbox**，或在 Command Center 里运行 **Toggle agent inbox sidebar**。区块、搜索、Settle、Snooze 和设置都与页面相同，并会标出当前打开的 agent。点顶部的 **Show workspaces** 可以切回去。默认不启用，需要你自己选。
 
 默认隐藏子 agent，列表、计数和徽标都不包含它们。判断依据是 agent 自身 Paseo 元数据中记录的父 agent，因此父 agent 离线、已存档或在其他主机上时，子 agent 同样会被隐藏；被 detach 的 agent 会重新显示为顶层 agent。不会根据标题猜测。所属 workspace 已存档的 agent 不会显示，这与 Paseo 自身侧栏一致。打开 **Show subagents** 设置后，子 agent 会缩进显示在父 agent 下方。
+
+如果 agent 这一轮已经结束，但它的子 agent 或后台命令还在运行，就还不算完成：它会留在 Working，用静止的虚线圆环标出，不计入徽标。等到没有需要等待的工作时，结果才会进入 Needs attention，除非你已经 Settle 或 Snooze 过它。如果等待期间有隐藏的子 agent 需要你审批，正在等待的 agent 会移到 Needs attention，并显示 **Subagent needs approval**。低于 Paseo 0.21 的主机不会报告等待状态，这样的 agent 在那里仍算作已完成。
 
 设置里的 **Show agents from** 可以按 workspace 标签筛选收件箱，有三种模式：**All**（全部）、**Only selected labels**（只看选中的标签）和 **All except selected labels**（排除选中的标签）。各主机上正在使用的标签会自动列出，直接点选；其他标签也可以自己添加。子 agent 跟随父 agent，所有主机上的列表、计数和徽标保持一致。例如排除 `bot`，bot 的 workspace 就不会出现；或者只看 `work`。默认显示全部。
 

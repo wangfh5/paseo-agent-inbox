@@ -16,6 +16,8 @@ export type HostScope = {
 export type ScopedAgentEntry = AgentEntry & {
   hostScope?: HostScope;
   workspaceLabels?: readonly string[];
+  /** Set by `surfaceSubagentRequests`: epoch ms of a hidden subagent's request for approval. */
+  subagentRequestAt?: number;
 };
 
 export function withHostScope(

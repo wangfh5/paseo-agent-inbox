@@ -3,7 +3,7 @@ Paseo's own sidebar is a sidebar for **workspaces**, not for agents (also called
 The design is deliberately minimal. Borrowing from the sidebar of [T3 Code](https://github.com/pingdotgg/t3code), it works like an inbox, with every agent in one of four sections:
 
 - **Needs attention**: waiting for your approval, stopped on an error, or finished and not yet settled by you.
-- **Working**: running now.
+- **Working**: running now, or waiting for work it started, such as subagents or background commands.
 - **Snoozed**: put off until a time you pick.
 - **Settled**: handled, or idle with nothing pending.
 
@@ -16,6 +16,8 @@ Reading a chat does not settle it, so nothing slips out of the queue just becaus
 The inbox can also take the place of Paseo's workspace list. Pick **Agent inbox** in Settings > Sidebar > Sidebar view, or run **Toggle agent inbox sidebar** from the Command Center. It has the same sections, search, Settle, Snooze and settings as the screen, and marks the agent you have open. The **Show workspaces** button at the top switches back. It is off until you pick it.
 
 Subagents are hidden by default, from the list, the counts and the badge alike. An agent counts as a subagent when its own Paseo metadata names a parent, so children of an offline, archived or remote parent stay hidden too, and a detached agent shows up again as top level. Titles are never used to guess. Agents whose workspace was archived are left out, as in Paseo's own sidebar. A **Show subagents** setting lists them nested under their parents.
+
+An agent whose turn ended while its subagents or background commands still run is not finished yet, so it stays in Working, marked with a still, dashed ring and not counted in the badge. When nothing is left to wait on, its result goes to Needs attention, unless you had settled or snoozed it. If a hidden subagent needs your approval meanwhile, the waiting agent moves to Needs attention with the text **Subagent needs approval**. Hosts older than Paseo 0.21 don't report waiting; there such an agent counts as finished.
 
 **Show agents from** in the settings filters the inbox by workspace label: **All**, **Only selected labels** or **All except selected labels**. The labels in use on your hosts are listed for you to pick from, and you can add any other. Subagents follow their parent, and the list, the counts and the badge always agree, on every host. For example, leave out `bot` to keep bot workspaces out of the inbox, or show only `work`. Everything is shown by default.
 
