@@ -342,6 +342,12 @@ function InboxSections({
     },
     [triage],
   );
+  // Only agents in Needs attention can be snoozed. Close an open menu or dialog when its agent
+  // leaves, or it would stay open where nothing can close it.
+  const canSnooze = (key: string) =>
+    !inbox.items || inbox.items.some((item) => item.key === key && item.needsAttention);
+  if (snoozeMenu !== null && !canSnooze(snoozeMenu)) setSnoozeMenu(null);
+  if (customFor !== null && !canSnooze(customFor.key)) setCustomFor(null);
   const restore = useCallback(
     (item: InboxItem) => triage.apply({ type: "delete", key: item.key }),
     [triage],
