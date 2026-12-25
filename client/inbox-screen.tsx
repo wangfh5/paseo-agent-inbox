@@ -22,6 +22,7 @@ import {
 } from "react-native";
 import type { InboxSettings } from "../shared/inbox-settings";
 import { AgentIcon } from "./agent-icon";
+import { CloseOnEscape } from "./close-on-escape";
 import { hostColor, isDark, statusColor, surfacesOf } from "./colors";
 import { peekAgentOpen, takeAgentOpen } from "./focus-request";
 import {
@@ -344,12 +345,15 @@ function InboxSections({
   );
   const multiHost = monitor.hosts.length > 1;
   const settle = useCallback(
-    (item: InboxItem) =>
+    (item: InboxItem) => {
+      // The focused button goes away with this, and does not blur first.
+      setFocused(null);
       triage.apply({
         type: "set",
         key: item.key,
         record: settleRecord(item.entry.agent, Date.now()),
-      }),
+      });
+    },
     [triage],
   );
   const [customFor, setCustomFor] = useState<InboxItem | null>(null);
@@ -372,7 +376,10 @@ function InboxSections({
   if (snoozeMenu !== null && !canSnooze(snoozeMenu)) setSnoozeMenu(null);
   if (customFor !== null && !canSnooze(customFor.key)) setCustomFor(null);
   const restore = useCallback(
-    (item: InboxItem) => triage.apply({ type: "delete", key: item.key }),
+    (item: InboxItem) => {
+      setFocused(null);
+      triage.apply({ type: "delete", key: item.key });
+    },
     [triage],
   );
   const openAgent = useCallback(
@@ -440,7 +447,7 @@ function InboxSections({
         </Text>
       ) : null,
       multiHost && host
-        ? metaItem("host", "Server", host.label, hostColor(host.serverId, monitor.hostHues, dark))
+        ? metaItem("host", "Server", host.label, hostColor(host.serverId, monitor.hostIds, dark))
         : null,
       settings.showPlacement && place ? metaItem("place", null, place) : null,
       settings.showPlacement && branch ? metaItem("branch", "GitBranch", branch) : null,
@@ -737,6 +744,14 @@ function InboxSections({
     <View style={styles.screen} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       <View style={[styles.container, { maxWidth: columns ? BOARD_MAX_WIDTH : COLUMN_MAX_WIDTH }]}>
         {toolbar}
+        {sidebar && (menuOpen || snoozeMenu) ? (
+          <CloseOnEscape
+            onClose={() => {
+              setMenuOpen(false);
+              setSnoozeMenu(null);
+            }}
+          />
+        ) : null}
         {monitor.failedHosts.length > 0 ? (
           <Text style={styles.error}>{monitor.failedHosts.join(", ")} unreachable</Text>
         ) : null}

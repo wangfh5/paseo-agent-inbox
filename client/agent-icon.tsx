@@ -15,17 +15,38 @@ function circle(size: number, backgroundColor?: string) {
   return { ...centered, width: size, height: size, borderRadius: size / 2, backgroundColor };
 }
 
+const TURN_MS = 900;
+const TURN_STEPS = 27;
+
+/** What a view's ref is on web, as far as this file needs it. */
+type WebElement = {
+  animate?(frames: object[], options: object): { startTime: unknown; cancel(): void };
+};
+
 /** Paseo's running mark: a dot with a quarter arc turning around it. */
 function StatusRing({ color }: { color: string }) {
   const turn = useRef(new Animated.Value(0)).current;
+  const arc = useRef<View>(null);
   useEffect(() => {
-    // 27 positions a turn, as Paseo does, so a long run does not redraw the window every frame.
+    // 27 positions a turn, as Paseo does. On web the browser runs the turn: `Animated` would run it
+    // in JavaScript, commit every frame, and count as an interaction that never ends, which stops
+    // Paseo's virtualized lists from rendering more rows.
+    const element = arc.current as unknown as WebElement | null;
+    if (Platform.OS === "web" && element?.animate) {
+      const spin = element.animate(
+        [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
+        { duration: TURN_MS, iterations: Number.POSITIVE_INFINITY, easing: `steps(${TURN_STEPS})` },
+      );
+      // Counted from the page's start, so all rings turn as one.
+      spin.startTime = 0;
+      return () => spin.cancel();
+    }
     const loop = Animated.loop(
       Animated.timing(turn, {
         toValue: 1,
-        duration: 900,
-        easing: (time) => Math.floor(time * 27) / 27,
-        useNativeDriver: Platform.OS !== "web",
+        duration: TURN_MS,
+        easing: (time) => Math.floor(time * TURN_STEPS) / TURN_STEPS,
+        useNativeDriver: true,
       }),
     );
     loop.start();
@@ -37,6 +58,7 @@ function StatusRing({ color }: { color: string }) {
     <>
       <View style={{ ...ring, borderColor: color, opacity: 0.3 }} />
       <Animated.View
+        ref={arc}
         style={{
           ...ring,
           borderColor: "transparent",

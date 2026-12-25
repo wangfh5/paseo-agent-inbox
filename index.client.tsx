@@ -3,6 +3,7 @@ import type {
   PluginScreenProps,
   PluginSidebarViewProps,
 } from "@getpaseo/plugin/client";
+import { CLOSE_MENU_ACTION, MENU_SCOPE } from "./client/close-on-escape";
 import { InboxScreen } from "./client/inbox-screen";
 import { InboxSettingsScreen } from "./client/settings-screen";
 import { INBOX_SCREEN_ID, InboxSidebarItem } from "./client/sidebar";
@@ -35,7 +36,20 @@ function contributeSidebarView(client: PluginClientContext): () => void {
       await client.sidebarView.toggle(INBOX_SIDEBAR_VIEW_ID);
     },
   });
+  // Runs only through the open menu's own handler (see `CloseOnEscape`).
+  const removeCloseMenu = client.addAction({
+    id: CLOSE_MENU_ACTION,
+    title: "Close inbox menu",
+    context: "global",
+  });
+  const removeEscape = client.addKeybinding({
+    action: CLOSE_MENU_ACTION,
+    combo: "Escape",
+    when: { scope: MENU_SCOPE },
+  });
   return () => {
+    removeEscape();
+    removeCloseMenu();
     removeToggle();
     removeView();
   };
