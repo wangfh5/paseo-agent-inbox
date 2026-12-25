@@ -15,7 +15,7 @@ Paseo 自带的侧栏是 **workspace** 的侧栏，不是 agent 的侧栏（agen
 
 默认隐藏子 agent，列表、计数和徽标都不包含它们。判断依据是 agent 自身 Paseo 元数据中记录的父 agent，因此父 agent 离线、已存档或在其他主机上时，子 agent 同样会被隐藏；被 detach 的 agent 会重新显示为顶层 agent。不会根据标题猜测。所属 workspace 已存档的 agent 不会显示，这与 Paseo 自身侧栏一致。打开 **Show subagents** 设置后，子 agent 会缩进显示在父 agent 下方。
 
-**Workspace labels** 可以按 workspace 标签筛选收件箱。设置里会列出各主机上正在使用的标签，每个都可以选 **Default**（默认）、**Show only**（只看）或 **Hide**（隐藏）。只要有标签设为 Show only，收件箱就只保留带有这类标签的 workspace 中的 agent；Hide 会排除带该标签的 agent，两者冲突时以 Hide 为准。子 agent 跟随父 agent，所有主机上的列表、计数和徽标保持一致。例如隐藏 `bot`，bot 的 workspace 就不会出现；或者只看 `work`。还没有 workspace 使用的标签，也可以直接输入名称来隐藏。匹配不区分大小写。默认不筛选。
+收件箱可以按 **workspace 标签**筛选。设置里会列出各主机上正在使用的标签，分成两组开关：**Show only these workspace labels**（只看这些标签）和 **Hide these workspace labels**（隐藏这些标签）。只要打开了任意一个“只看”标签，收件箱就只保留带有这类标签的 workspace 中的 agent；“隐藏”会排除带该标签的 agent，同一个 workspace 两种都有时以隐藏为准。子 agent 跟随父 agent，所有主机上的列表、计数和徽标保持一致。例如隐藏 `bot`，bot 的 workspace 就不会出现；或者只看 `work`。匹配不区分大小写。默认不筛选。
 
 **Settle** 必须由你手动操作，表示你已经处理了这个 agent 当前这一轮任务：它会移到 Settled，直到出现新的情况，例如新的权限请求、新错误或你发出的新提问。**Snooze** 会把它隐藏到你选择的时间（1 小时或 3 小时后、今晚、明天、下周，或自定义日期时间与时长），出现新的权限请求、错误或新提问时会提前唤醒。刷新、重连、改名和阅读聊天都不会让已 Settle 或 Snooze 的 agent 重新出现；Snooze 到期后，你发起的那一轮任务即使期间已经看过，也会回到 Needs attention。不是你发起的轮次（心跳、定时任务或其他 agent 的消息）不会结束 Settle 或 Snooze。对靠心跳运行的 agent，请用 Snooze：日常心跳回复会一直留在 Snoozed，出错或请求权限时会立刻出现，Snooze 到期后每一次新的心跳回复都会重新进入 Needs attention。插件首次运行时已经空闲的 agent 一开始就算作已 Settle。两者都可以撤销。
 

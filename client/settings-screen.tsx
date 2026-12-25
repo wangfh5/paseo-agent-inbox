@@ -2,13 +2,9 @@ import { type PluginSurfaceProps, useSettings } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
   SettingsCard,
-  SettingsInput,
-  type SettingsInputHandle,
   SettingsSection,
-  SettingsSelect,
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
-import { useRef } from "react";
 import { Text } from "react-native";
 import {
   type InboxSettings,
@@ -22,17 +18,23 @@ import {
 import { triageSettings } from "../shared/triage-settings";
 import { useAllHostsMonitor } from "./monitor-data";
 
-const LABEL_RULES: readonly { label: string; value: LabelRule }[] = [
-  { label: "Default", value: "default" },
-  { label: "Show only", value: "only" },
-  { label: "Hide", value: "hide" },
+const LABEL_SECTIONS: readonly { rule: LabelRule; title: string; hint: string }[] = [
+  {
+    rule: "only",
+    title: "Show only these workspace labels",
+    hint: "With any label on, only agents in workspaces with one of these labels are listed and counted. All off: no limit.",
+  },
+  {
+    rule: "hide",
+    title: "Hide these workspace labels",
+    hint: "Agents in workspaces with one of these labels are never listed or counted.",
+  },
 ];
 
 export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
   const prefs = useSettings(inboxSettings);
   const triage = useSettings(triageSettings);
   const { labelsInUse } = useAllHostsMonitor();
-  const newLabel = useRef<SettingsInputHandle>(null);
   const muted = { color: theme.colors.foregroundMuted };
   const danger = { color: theme.colors.statusDanger };
 
@@ -55,14 +57,10 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
   const save = (patch: Partial<InboxSettings>) =>
     void prefs.save({ ...prefs.values, ...patch }, prefs.revision);
   const recordCount = triage.status === "ready" ? Object.keys(triage.values.records).length : 0;
-  const hidden = prefs.values.hiddenLabels;
-  const addLabel = () => {
-    const names = (newLabel.current?.getText() ?? "").split(",");
-    let next: Pick<InboxSettings, "hiddenLabels" | "onlyLabels"> = prefs.values;
-    for (const name of names) if (labelKey(name)) next = setLabelRule(next, name, "hide");
-    newLabel.current?.replaceText("");
-    if (next !== prefs.values) save(next);
-  };
+  const labels = labelChoices(labelsInUse, [
+    ...prefs.values.hiddenLabels,
+    ...prefs.values.onlyLabels,
+  ]);
 
   return (
     <>
@@ -92,38 +90,26 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
         {prefs.saveError ? <Text style={danger}>{prefs.saveError}</Text> : null}
       </SettingsSection>
-      <SettingsSection title="Workspace labels">
-        <Text style={muted}>
-          Once any label is set to Show only, agents in other workspaces leave the list, counts and
-          badge. Hide always wins. Subagents follow their parent.
-        </Text>
-        <SettingsCard>
-          {labelChoices(labelsInUse, [...hidden, ...prefs.values.onlyLabels]).map((name) => (
-            <SettingsSelect
-              key={labelKey(name)}
-              label={name}
-              value={labelRule(prefs.values, name)}
-              options={LABEL_RULES}
-              disabled={prefs.saving}
-              onValueChange={(rule) => save(setLabelRule(prefs.values, name, rule))}
-            />
-          ))}
-          <SettingsInput
-            ref={newLabel}
-            label="Hide another label"
-            hint="Label names, comma-separated; case-insensitive"
-            placeholder="bot"
-            disabled={prefs.saving}
-            onChangeText={() => {}}
-          />
-          <SettingsAction
-            label="Add to hidden labels"
-            actionLabel="Hide"
-            disabled={prefs.saving}
-            onPress={addLabel}
-          />
-        </SettingsCard>
-      </SettingsSection>
+      {LABEL_SECTIONS.map(({ rule, title, hint }) => (
+        <SettingsSection key={rule} title={title}>
+          <Text style={muted}>{labels.length > 0 ? hint : "No workspace has a label yet."}</Text>
+          {labels.length > 0 ? (
+            <SettingsCard>
+              {labels.map((name) => (
+                <SettingsSwitch
+                  key={labelKey(name)}
+                  label={name}
+                  value={labelRule(prefs.values, name) === rule}
+                  disabled={prefs.saving}
+                  onValueChange={(on) =>
+                    save(setLabelRule(prefs.values, name, on ? rule : "default"))
+                  }
+                />
+              ))}
+            </SettingsCard>
+          ) : null}
+        </SettingsSection>
+      ))}
       <SettingsSection title="Settle and snooze">
         <SettingsCard>
           <SettingsAction
