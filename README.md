@@ -33,7 +33,7 @@ Every agent is in one of four sections:
 - **Snoozed**: put off until a time you pick.
 - **Settled**: handled, or idle with nothing pending.
 
-![The sections with their status marks: green for finished, orange for an approval, red for an error, a blue ring for running, a dashed ring for waiting, none for settled](docs/images/marks.png)
+![The sections with their status marks: green for finished, orange for an approval, red for an error, a blue ring for running, a dashed ring for waiting, an alarm clock for snoozed, none for settled](docs/images/marks.png)
 
 The badge next to **Agent Inbox** counts the agents in Needs attention. Subagents are hidden by default; if one needs your approval, its waiting parent moves to Needs attention and says **Subagent needs approval**.
 

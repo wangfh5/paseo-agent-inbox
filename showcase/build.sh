@@ -14,5 +14,5 @@ for image in hero dashboard sidebar marks triage phone; do
     --screenshot="$tmp/$image.png" "file://$PWD/index.html?image=$image&lang=$lang" 2>/dev/null &
 done
 wait
-npx --yes sharp-cli@5.2.0 -i "$tmp"/*.png -o "$out" -f png --palette --quality 95
+npx --yes sharp-cli@5.2.0 -i "$tmp"/*.png -o "$out" -f png --palette --quality 100 --dither 0
 rm -rf "$tmp"
