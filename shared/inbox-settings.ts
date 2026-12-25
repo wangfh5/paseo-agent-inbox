@@ -14,6 +14,8 @@ export type InboxSettings = {
   hiddenLabels: string[];
   /** The labels picked for the "only" mode; each mode keeps its own picks. */
   onlyLabels: string[];
+  /** Agents whose title starts with one of these are left out. */
+  hiddenTitles: string[];
 };
 
 export const DEFAULT_SETTINGS: InboxSettings = {
@@ -22,6 +24,7 @@ export const DEFAULT_SETTINGS: InboxSettings = {
   showPlacement: true,
   hiddenLabels: [],
   onlyLabels: [],
+  hiddenTitles: [],
 };
 
 // Unknown keys from older versions (agentSort, defaultView) are stripped on read.
@@ -32,6 +35,7 @@ export const inboxSettingsSchema = z.object({
   labelMode: z.enum(LABEL_MODES).optional(),
   hiddenLabels: z.array(z.string()).default([]),
   onlyLabels: z.array(z.string()).default([]),
+  hiddenTitles: z.array(z.string()).default([]),
 });
 
 /** Display preferences. Host-scoped: every client of the plugin's host shares them. */
@@ -79,4 +83,16 @@ export function labelFilterOf(settings: LabelSettings): LabelFilter | null {
   if (mode === "all") return null;
   const labels = mode === "only" ? settings.onlyLabels : settings.hiddenLabels;
   return labels.length > 0 ? { mode, labels } : null;
+}
+
+/** Matched like labels: case and extra spaces are ignored. */
+export function titleStartsWith(title: string, start: string): boolean {
+  const key = labelKey(start);
+  return key !== "" && labelKey(title).startsWith(key);
+}
+
+/** The bracketed tags titles start with, such as "[Slack]", once each and sorted. */
+export function titleTags(titles: readonly string[]): string[] {
+  const tags = titles.flatMap((title) => title.match(/^\s*(\[[^[\]]+\])/)?.[1] ?? []);
+  return labelChoices(tags, []).sort((left, right) => left.localeCompare(right));
 }

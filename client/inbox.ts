@@ -1,4 +1,4 @@
-import { type LabelFilter, labelKey } from "../shared/inbox-settings";
+import { type LabelFilter, labelKey, titleStartsWith } from "../shared/inbox-settings";
 import type { TriageRecords } from "../shared/triage-settings";
 import {
   type AgentEntry,
@@ -62,7 +62,8 @@ export function isSubagent(entry: AgentEntry): boolean {
  *
  * `labelFilter` hides agents whose workspace carries one of its labels, or lists only those. An
  * agent matches through its own workspace or a listed ancestor's, so subagents follow their
- * parent wherever they run. Agents left out are not counted as subagents of anything.
+ * parent wherever they run. `hiddenTitles` hides agents by what their title starts with, and
+ * their subagents too. Agents left out are not counted as subagents of anything.
  */
 export function deriveInbox(
   entries: readonly AgentEntry[],
@@ -73,9 +74,10 @@ export function deriveInbox(
     now: number;
     baselineAt: number;
     labelFilter?: LabelFilter | null;
+    hiddenTitles?: readonly string[];
   },
 ): InboxItem[] {
-  const { labelFilter } = options;
+  const { labelFilter, hiddenTitles = [] } = options;
   const only = labelFilter?.mode === "only";
   const picked = new Set(labelFilter?.labels.map(labelKey));
   const keyOf = (entry: AgentEntry) => agentKey(hostOf(entry)?.serverId ?? "", entry.agent.id);
@@ -86,20 +88,30 @@ export function deriveInbox(
     const parent = parentAddress(entry.agent, hostOf(entry)?.serverId ?? "");
     if (parent) parents.set(entry, agentKey(parent.serverId, parent.agentId));
   }
-  const matched = new Map<AgentEntry, boolean>();
-  const matchesLabels = (entry: AgentEntry): boolean => {
-    const known = matched.get(entry);
-    if (known !== undefined) return known;
-    matched.set(entry, false); // A parent cycle ends here.
-    const parent = byKey.get(parents.get(entry) ?? "");
-    // Agents whose labels are unknown stay listed in either mode, so a failed workspace list
-    // never hides a host's agents.
-    const own = workspaceLabelsOf(entry)?.some((name) => picked.has(labelKey(name))) ?? only;
-    const result = own || (parent !== undefined && matchesLabels(parent));
-    matched.set(entry, result);
-    return result;
+  /** Whether `test` holds for an agent or any listed ancestor. */
+  const inherited = (test: (entry: AgentEntry) => boolean) => {
+    const results = new Map<AgentEntry, boolean>();
+    const visit = (entry: AgentEntry): boolean => {
+      const known = results.get(entry);
+      if (known !== undefined) return known;
+      results.set(entry, false); // A parent cycle ends here.
+      const parent = byKey.get(parents.get(entry) ?? "");
+      const result = test(entry) || (parent !== undefined && visit(parent));
+      results.set(entry, result);
+      return result;
+    };
+    return visit;
   };
-  const isLeftOut = (entry: AgentEntry) => Boolean(labelFilter) && matchesLabels(entry) !== only;
+  // Agents whose labels are unknown stay listed in either mode, so a failed workspace list never
+  // hides a host's agents.
+  const matchesLabels = inherited(
+    (entry) => workspaceLabelsOf(entry)?.some((name) => picked.has(labelKey(name))) ?? only,
+  );
+  const hasHiddenTitle = inherited((entry) =>
+    hiddenTitles.some((start) => titleStartsWith(entry.agent.title ?? "", start)),
+  );
+  const isLeftOut = (entry: AgentEntry) =>
+    (labelFilter ? matchesLabels(entry) !== only : false) || hasHiddenTitle(entry);
   const subagentCounts = new Map<string, number>();
   for (const [entry, parentKey] of parents) {
     if (isLeftOut(entry)) continue;

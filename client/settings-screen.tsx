@@ -2,10 +2,13 @@ import { type PluginSurfaceProps, useSettings } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
   SettingsCard,
+  SettingsRow,
   SettingsSection,
   SettingsSelect,
   SettingsSwitch,
+  TextInput,
 } from "@getpaseo/plugin/client/ui";
+import { useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
   type InboxSettings,
@@ -14,6 +17,7 @@ import {
   labelChoices,
   labelKey,
   labelModeOf,
+  titleTags,
   toggleLabel,
 } from "../shared/inbox-settings";
 import { triageSettings } from "../shared/triage-settings";
@@ -26,14 +30,85 @@ const LABEL_MODE_OPTIONS: readonly { label: string; value: LabelMode }[] = [
 ];
 
 const styles = {
-  labels: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 16 },
-  label: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 16 },
+  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  chipText: { fontSize: 13 },
+  chipInput: { fontSize: 13, minWidth: 110, borderStyle: "dashed" },
 } as const;
+
+/** Names to switch on and off; with `addLabel`, a last chip takes a typed one. */
+function Chips(props: {
+  theme: PluginSurfaceProps["theme"];
+  names: readonly string[];
+  picked: readonly string[];
+  disabled: boolean;
+  addLabel?: string;
+  onChange: (picked: string[]) => void;
+}) {
+  const { colors } = props.theme;
+  const [draft, setDraft] = useState("");
+  const pickedKeys = new Set(props.picked.map(labelKey));
+  const add = () => {
+    if (labelKey(draft)) props.onChange(toggleLabel(props.picked, draft, true));
+    setDraft("");
+  };
+  return (
+    <View style={styles.chips}>
+      {props.names.map((name) => {
+        const on = pickedKeys.has(labelKey(name));
+        return (
+          <Pressable
+            key={labelKey(name)}
+            accessibilityRole="checkbox"
+            accessibilityLabel={name}
+            accessibilityState={{ checked: on, disabled: props.disabled }}
+            aria-checked={on}
+            disabled={props.disabled}
+            onPress={() => props.onChange(toggleLabel(props.picked, name, !on))}
+            style={[
+              styles.chip,
+              {
+                borderColor: on ? colors.accent : colors.border,
+                backgroundColor: on ? colors.accent : "transparent",
+              },
+            ]}
+          >
+            <Text
+              style={[styles.chipText, { color: on ? colors.accentForeground : colors.foreground }]}
+            >
+              {name}
+            </Text>
+          </Pressable>
+        );
+      })}
+      {props.addLabel ? (
+        <TextInput
+          style={[
+            styles.chip,
+            styles.chipInput,
+            { borderColor: colors.border, color: colors.foreground },
+          ]}
+          value={draft}
+          onChangeText={setDraft}
+          onBlur={add}
+          editable={!props.disabled}
+          placeholder={props.addLabel}
+          placeholderTextColor={colors.foregroundMuted}
+          accessibilityLabel={props.addLabel}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="done"
+        />
+      ) : null}
+    </View>
+  );
+}
 
 export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
   const prefs = useSettings(inboxSettings);
   const triage = useSettings(triageSettings);
-  const { labelsInUse } = useAllHostsMonitor();
+  const { labelsInUse, entries } = useAllHostsMonitor();
+  const titles = useMemo(() => entries.map((entry) => entry.agent.title ?? ""), [entries]);
   const muted = { color: theme.colors.foregroundMuted };
   const danger = { color: theme.colors.statusDanger };
 
@@ -59,7 +134,7 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
   const mode = labelModeOf(prefs.values);
   const pickedKey = mode === "only" ? "onlyLabels" : "hiddenLabels";
   const picked = prefs.values[pickedKey];
-  const pickedKeys = new Set(picked.map(labelKey));
+  const { hiddenTitles } = prefs.values;
   const labels = mode === "all" ? [] : labelChoices(labelsInUse, picked);
   const modeHint =
     mode === "all"
@@ -111,41 +186,34 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
             onValueChange={(labelMode) => save({ labelMode })}
           />
           {labels.length > 0 ? (
-            <View style={styles.labels}>
-              {labels.map((name) => {
-                const on = pickedKeys.has(labelKey(name));
-                return (
-                  <Pressable
-                    key={labelKey(name)}
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={name}
-                    accessibilityState={{ checked: on, disabled: prefs.saving }}
-                    aria-checked={on}
-                    disabled={prefs.saving}
-                    onPress={() =>
-                      save({ labelMode: mode, [pickedKey]: toggleLabel(picked, name, !on) })
-                    }
-                    style={[
-                      styles.label,
-                      {
-                        borderColor: on ? theme.colors.accent : theme.colors.border,
-                        backgroundColor: on ? theme.colors.accent : "transparent",
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        color: on ? theme.colors.accentForeground : theme.colors.foreground,
-                        fontSize: 13,
-                      }}
-                    >
-                      {name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <Chips
+              theme={theme}
+              names={labels}
+              picked={picked}
+              disabled={prefs.saving}
+              onChange={(next) => save({ labelMode: mode, [pickedKey]: next })}
+            />
           ) : null}
+        </SettingsCard>
+      </SettingsSection>
+      <SettingsSection title="Titles">
+        <SettingsCard>
+          <SettingsRow
+            label="Hide agents whose title starts with"
+            hint={
+              hiddenTitles.length > 0
+                ? "These agents and their subagents are not listed or counted"
+                : "Select or add text. Until then, nothing is hidden by title"
+            }
+          />
+          <Chips
+            theme={theme}
+            names={labelChoices(titleTags(titles), hiddenTitles)}
+            picked={hiddenTitles}
+            disabled={prefs.saving}
+            addLabel="Other text…"
+            onChange={(next) => save({ hiddenTitles: next })}
+          />
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title="Settle and snooze">

@@ -17,6 +17,8 @@ Paseo 自带的侧栏是 **workspace** 的侧栏，不是 agent 的侧栏（agen
 
 设置里的 **Show agents from** 可以按 workspace 标签筛选收件箱，有三种模式：**All**（全部）、**Only selected labels**（只看选中的标签）和 **All except selected labels**（排除选中的标签）。各主机上正在使用的标签会自动列出，直接点选即可。子 agent 跟随父 agent，所有主机上的列表、计数和徽标保持一致。例如排除 `bot`，bot 的 workspace 就不会出现；或者只看 `work`。默认显示全部。
 
+**Hide agents whose title starts with** 可以按标题开头隐藏 agent，它们的子 agent 也一起隐藏。正在使用的中括号开头（例如 `[Slack]`）会自动列出，直接点选；其他开头文字也可以自己添加。它和标签筛选同时生效。
+
 **Settle** 必须由你手动操作，表示你已经处理了这个 agent 当前这一轮任务：它会移到 Settled，直到出现新的情况，例如新的权限请求、新错误或你发出的新提问。**Snooze** 会把它隐藏到你选择的时间（1 小时或 3 小时后、今晚、明天、下周，或自定义日期时间与时长），出现新的权限请求、错误或新提问时会提前唤醒。刷新、重连、改名和阅读聊天都不会让已 Settle 或 Snooze 的 agent 重新出现；Snooze 到期后，你发起的那一轮任务即使期间已经看过，也会回到 Needs attention。不是你发起的轮次（心跳、定时任务或其他 agent 的消息）不会结束 Settle 或 Snooze。对靠心跳运行的 agent，请用 Snooze：日常心跳回复会一直留在 Snoozed，出错或请求权限时会立刻出现，Snooze 到期后每一次新的心跳回复都会重新进入 Needs attention。插件首次运行时已经空闲的 agent 一开始就算作已 Settle。两者都可以撤销。
 
 插件通过你现有的主机连接读取 agent 和 workspace 列表，不会修改你的 agent：不改名、不存档、不停止、不发送消息，也不标记已读。Settle 和 Snooze 的状态保存在安装插件的那台主机的设置文档中，该主机的所有客户端共享。建议只装在一台客户端都会连接的主机上；每多装一处，就会多一份互不相通的 Settle 和 Snooze 状态。离线或加载失败的主机会被提示并跳过，其 agent 的 Settle 和 Snooze 状态会保留；30 天内没有任何客户端看到过的记录会被清理。每台主机最多读取最新的 2000 个 agent，超出时徽标会显示为下限，例如 "5+"。
