@@ -1,88 +1,52 @@
 # Agent Inbox
 
-One inbox for all your [Paseo](https://github.com/getpaseo/paseo) agents, across workspaces and hosts. Use it as a **dashboard** on its own page, or as Paseo's **sidebar**, next to the chat you have open. Both show the same list with the same actions, so pick whichever suits you, or use both.
+Paseo's own sidebar is a sidebar for **workspaces**, not for agents (also called sessions or threads: one agent is one chat). Agent Inbox adds what is missing: an **agent-first inbox** for [Paseo](https://github.com/getpaseo/paseo), where each row is an agent, whichever workspace or host it runs in.
 
-![The same agents in the same states, in the dashboard on the left and in the sidebar view on the right](docs/images/hero.png)
+![Paseo's sidebar shows one row for the Checkout workspace; Agent Inbox shows one row for each of the three agents working in it: one finished, one waiting for approval, one running](docs/images/hero.png)
 
-Paseo's own sidebar lists **workspaces**. Here each row is an **agent** (also called a session or thread: one agent is one chat). You see what needs you, open it in its normal Paseo chat to reply or approve, then **Settle** it, or **Snooze** it for later.
+Use it as a **dashboard** on its own page, or let it [take the place of Paseo's sidebar](#use-it-as-the-sidebar). Both have the same list and the same actions, and what you settle in one is settled in the other.
 
-## Two ways to use it
-
-|             | Dashboard                                     | Sidebar view                                                                                   |
-| ----------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Where       | A page of its own                             | In place of Paseo's workspace list                                                             |
-| How to open | **Agent Inbox** at the top of Paseo's sidebar | **Settings > Sidebar > Sidebar view**, or **Toggle Agent Inbox sidebar** in the Command Center |
-| Layout      | Two columns on wide windows, otherwise one    | Always one column, with the open agent's row marked                                            |
-| Search      | A field above the list                        | Opens from the magnifier, and stays open while it has text                                     |
-| Needs       | Paseo 0.14                                    | Paseo 0.21                                                                                     |
-
-The list, actions, settings, and Settle and Snooze records are shared: settle an agent in one and it is settled in the other. The sidebar view is off until you pick it, and the dashboard stays available while it is on.
-
-To switch back, pick another view in **Settings > Sidebar**, or run the same command. Paseo offers the command only on pages of the host the plugin is installed on, so use Settings from another host's agent.
-
-## What you see
-
-Every agent is in one of four sections:
+The design is deliberately minimal. Borrowing from the sidebar of [T3 Code](https://github.com/pingdotgg/t3code), it works like an inbox, with every agent in one of four sections:
 
 - **Needs attention**: waiting for your approval, stopped on an error, or finished and not yet settled by you.
 - **Working**: running now, or waiting for work it started, such as subagents or background commands.
 - **Snoozed**: put off until a time you pick.
 - **Settled**: handled, or idle with nothing pending.
 
+The goal is to get things done: handle what needs you, then **Settle** it, or **Snooze** it for later. Clicking a row opens the agent's normal Paseo chat, where you reply and approve permissions as usual.
+
+Forked from [omercnet's Agent Monitor](https://github.com/omercnet/paseo-plugins/tree/main/agent-monitor) (4.4.1, commit `eaa702b`). MIT, original copyright retained in `LICENSE`.
+
+## What it does
+
 ![The sections with their status marks: green for finished, orange for an approval, red for an error, a blue ring for running, a dashed ring for waiting, an alarm clock for snoozed, none for settled](docs/images/marks.png)
-
-The badge next to **Agent Inbox** counts the agents in Needs attention. Subagents are hidden by default; if one needs your approval, its waiting parent moves to Needs attention and says **Subagent needs approval**.
-
-**Settle** means you have handled the agent's current turn. **Snooze** puts it off for an hour, until tomorrow, or until any time you choose. Both end when something new happens, such as a new permission request, an error or a new prompt from you. Neither changes the agent itself. The [exact rules](#settle-and-snooze) are below.
-
-![An agent's Settle and Snooze buttons, with the Snooze menu open](docs/images/triage.png)
-
-On phones both views use one column, and Settle and Snooze are always visible. Paseo keeps its own top block fixed above the sidebar view.
-
-## Install
-
-Requires Paseo 0.14 (0.21 for the [sidebar view](#two-ways-to-use-it)). Plugins are trusted, unsandboxed code. Plugins must be enabled on the target daemon (`"pluginsEnabled": true` in its `config.json`, then `paseo daemon reload`).
-
-From the [Paseo plugin registry](https://paseo.sh/plugins/wangfh5/agent-inbox), which installs the reviewed version:
-
-```sh
-paseo plugin add wangfh5/agent-inbox                       # local daemon
-paseo plugin add wangfh5/agent-inbox --host <host:port>    # or another host
-paseo plugin ls
-```
-
-Or straight from GitHub, which follows `main`: `paseo plugin install git:wangfh5/paseo-agent-inbox`.
-
-Or from a local checkout, which is handy while editing:
-
-```sh
-git clone https://github.com/wangfh5/paseo-agent-inbox.git
-cd paseo-agent-inbox
-npm install && npm run typecheck && npm test   # dev dependencies, for checks only
-paseo plugin install "$PWD"
-```
-
-Install it on one host (see [Storage](#storage)). No runtime dependencies are needed: Paseo provides the SDK, React, React Native and zod.
-
-It installs as `agent-inbox`, separate from `agent-monitor`, so both can run side by side.
-
-- **Update:** registry and Git installs update with `paseo plugin update agent-inbox`; a local checkout picks up changes with `paseo plugin reload agent-inbox`. A failed reload stays failed; fix and reload again.
-- **Disable / roll back:** `paseo plugin disable agent-inbox`, or `paseo plugin remove agent-inbox`. Removing deletes its settings and triage documents; the source directory is never deleted. Agent Monitor is unaffected either way.
-
-## How it works
 
 - **All hosts, one list.** Every online host is listed and merged. Each agent is identified by `serverId/agentId`, so the same title or id on two hosts never collides. A host that fails or goes offline is reported and skipped; the other hosts keep working.
 - **Subagents hidden by default.** An agent is a subagent when its own metadata names a parent (`parentAgentId` on 0.15, the `paseo.parent-agent-id` / `paseo.parent-server-id` labels on 0.14). That holds for nested, cross-workspace and cross-host children, and for children whose parent is offline or archived. Detaching removes those labels, so a detached agent shows up as top level. Agents without parent metadata are always shown; titles are never used. The list, chips, search, sidebar badge and popover all derive from the same item set.
 - **Filter workspaces by label.** **Show agents from** in the inbox settings has three modes: **All**, **Only selected labels** and **All except selected labels**. The last two list every workspace label in use on the connected hosts to pick from; any other label can be added. The filter covers the list, chips, search, sidebar badge and popover on every host. Subagents follow their parent wherever they run, and agents left out don't count toward a parent's subagent tally. For example, leave out `bot` to drop every homebot workspace (main chat, side chats, scheduled runs and workers), or show only `work`. Each mode keeps its own selection, and nothing is filtered until a label is selected. Matching is case-insensitive and ignores surrounding spaces, as in Paseo. Filtering only changes the view: Settle and Snooze records are kept. If a host's workspace list fails, its agents cannot be matched and stay visible. Agent key/value labels are not matched.
 - **Hide agents by title.** **Hide agents whose title starts with** in the inbox settings leaves out agents by the start of their title, with their subagents. Bracketed starts that at least two agents share, such as `[Slack]` on the chats Homebot opens for Slack messages or `【…】`, are offered to pick from; any other text can be added. Matching ignores case and extra spaces. It applies on top of the label filter and covers the same places.
-- **Sections, not filters.** Every agent sits in exactly one section and moves as its state changes: a finished turn lifts it from Working into Needs attention, Settle drops it into Settled, Snooze into Snoozed. Every section has a header that collapses it.
-- **Layout.** On wide screens (≥ 720px) the dashboard has two equal columns, up to 1320px together: on the left Needs attention on top with Working parked at the bottom, so a finished turn moves up; on the right Snoozed (only when non-empty, sized to its rows) above Settled. Each section scrolls on its own. Narrower screens, phones and the sidebar view stack the four sections in one column, Needs attention on top and Snoozed and Settled collapsed at the bottom; their headers stick to the top while scrolling.
-- **Rows** look like those of Paseo's own sidebar. On the left is the project's icon with a [status mark](#what-you-see). The first line has the agent's title and its time (since the last activity, spent running, or left until a snooze ends; for a waiting agent, since its turn ended). The second has the host in its own color (only with several hosts), then project / workspace and branch; a workspace or branch that repeats the project's name, or is just `main` or `master`, is left out. An agent without a project shows only its workspace. Row actions appear on hover on desktop and always on touch screens. Search matches title, host, project, path and model, in every section.
+- **Sections, not filters.** Every agent sits in exactly one of four peer sections and moves as its state changes: **Needs attention**, **Working** (live timer), **Snoozed** and **Settled**. A finished turn lifts an agent from Working into Needs attention; Settle drops it into Settled, Snooze into Snoozed. Settled also holds idle agents with nothing pending. On wide screens (≥ 720px) they sit in two equal columns, up to 1320px together: on the left Needs attention on top with Working parked at the bottom, so a finished turn moves up; on the right Snoozed (only when non-empty, sized to its rows) above Settled. Every section has a header that collapses it and scrolls on its own. Narrower screens and phones stack the four sections in one 560px column, Needs attention on top and Working / Snoozed / Settled at the bottom (the last two collapsed); their headers stick to the top while scrolling, so any list can be collapsed from wherever you are. Rows look like those of Paseo's own sidebar. On the left is the project's icon with a status badge: a turning blue ring while running, a still, dashed blue ring while waiting, green for a finished turn, orange for a permission request, red for an error, nothing for settled agents. The first line has the agent's title and its time (since the last activity, spent running, or left until a snooze ends; for a waiting agent, since its turn ended). The second has the host in its own color (only with several hosts), then project / workspace and branch; a workspace or branch that repeats the project's name, or is just `main` or `master`, is left out. An agent without a project shows only its workspace. Search (title, host, project, path, model) narrows every section. Row actions appear on hover on desktop and always on touch screens.
 - **Waiting is not finished.** Since Paseo 0.21, an agent whose turn ended while its subagents or background commands still run is waiting, and Paseo wakes it when they report. It stays in Working, after the running agents, and is not counted in the badge. Once nothing is left to wait on, the usual rules decide: an unsettled result goes to Needs attention, and a Settle or Snooze that still holds applies again. Its own permission request or error still needs attention at once. Hosts from Paseo 0.16 to 0.20 report background commands but not subagents, and older ones neither; an agent waiting on what its host does not report counts as finished.
 - **A hidden subagent's request reaches you.** A waiting agent whose subagent needs approval would otherwise sit in Working with nobody to ask. While **Show subagents** is off, the top-level agent moves to Needs attention instead, with **Subagent needs approval** on its row, also for nested subagents and ones on another host. With **Show subagents** on, the subagent's own row does this. Subagents you left out by label or title stay out.
 - **Attention is yours to settle.** Paseo's own signals still count (`deriveAgentStateBucket` order: a pending permission or an error, then running, then waiting, then the native unread flag), and every turn you started needs attention once it finishes, until you settle it, even after you have read it. Heartbeat and other automated turns surface through the native unread flag only, and never end a settle or snooze (see below). `closed` means the runtime was released but the agent is resumable, so it counts as idle (or attention when it finished unread), never as archived. Archived agents are not listed, nor are agents whose workspace was archived (they can outlive the workspace archive; Paseo's own sidebar hides them too). That check is skipped for a host whose workspace list fails or is truncated, and for agents without a workspace id.
 
+## Use it as the sidebar
+
+![The same agents in the dashboard on the left and in the sidebar on the right](docs/images/two-ways.png)
+
+The inbox can also replace Paseo's workspace list: pick **Agent Inbox** in Settings > Sidebar > Sidebar view, or run **Toggle Agent Inbox sidebar** from the Command Center. It is the same inbox (sections, search, Settle, Snooze, settings and records), in the stacked layout on the sidebar's background, with the open agent's row marked. It is never switched on for you.
+
+- The search field opens from the magnifier and stays open while it has text. Refresh and settings sit next to it.
+- To switch back, pick another view in Settings > Sidebar, or run the same command. Paseo offers the command only on pages of the host the plugin is installed on, so use Settings from another host's agent.
+- It needs Paseo 0.21, the first version with the API to switch views. On older versions the dashboard works as before and the view is not offered.
+
+On phones both views stack the sections, and Settle and Snooze are always visible:
+
+<img src="docs/images/phone.png" width="640" alt="The dashboard and the sidebar view on a phone">
+
 ## Settle and Snooze
+
+![An agent's Settle and Snooze buttons, with the Snooze menu open](docs/images/triage.png)
 
 Both are the inbox's own records. They never change the agent, its unread state or its native attention flag.
 
@@ -121,6 +85,36 @@ The records live in a host-scoped Paseo settings document (`triage`) of the host
 
 **Install the plugin on one host.** Records from every host are stored on that one. If you install it on several hosts, each keeps its own separate Settle/Snooze state, and the sidebar uses whichever host you last picked for the plugin.
 
+## Install
+
+Requires Paseo 0.14 (0.21 for the [sidebar view](#use-it-as-the-sidebar)). Plugins are trusted, unsandboxed code. Plugins must be enabled on the target daemon (`"pluginsEnabled": true` in its `config.json`, then `paseo daemon reload`).
+
+From the [Paseo plugin registry](https://paseo.sh/plugins/wangfh5/agent-inbox), which installs the reviewed version:
+
+```sh
+paseo plugin add wangfh5/agent-inbox                       # local daemon
+paseo plugin add wangfh5/agent-inbox --host <host:port>    # or another host
+paseo plugin ls
+```
+
+Or straight from GitHub, which follows `main`: `paseo plugin install git:wangfh5/paseo-agent-inbox`.
+
+Or from a local checkout, which is handy while editing:
+
+```sh
+git clone https://github.com/wangfh5/paseo-agent-inbox.git
+cd paseo-agent-inbox
+npm install && npm run typecheck && npm test   # dev dependencies, for checks only
+paseo plugin install "$PWD"
+```
+
+Install it on one host (see [Storage](#storage)). No runtime dependencies are needed: Paseo provides the SDK, React, React Native and zod.
+
+It installs as `agent-inbox`, separate from `agent-monitor`, so both can run side by side.
+
+- **Update:** registry and Git installs update with `paseo plugin update agent-inbox`; a local checkout picks up changes with `paseo plugin reload agent-inbox`. A failed reload stays failed; fix and reload again.
+- **Disable / roll back:** `paseo plugin disable agent-inbox`, or `paseo plugin remove agent-inbox`. Removing deletes its settings and triage documents; the source directory is never deleted. Agent Monitor is unaffected either way.
+
 ## Development
 
 ```sh
@@ -153,7 +147,3 @@ paseo daemon stop --home $W/home
 - Row identity is `serverId/agentId` (Agent Monitor keyed rows by agent id alone).
 - Workspaces can be filtered by label (**Show agents from**).
 - Plugin id `agent-inbox`; preferences document `inbox` (`showSubagents`, `muteAutomatedCompletions`, `showPlacement`, `labelMode`, `hiddenLabels`, `onlyLabels`, `hiddenTitles`).
-
-## Credits
-
-The inbox design borrows from the sidebar of [T3 Code](https://github.com/pingdotgg/t3code). Forked from [omercnet's Agent Monitor](https://github.com/omercnet/paseo-plugins/tree/main/agent-monitor) (4.4.1, commit `eaa702b`). MIT, original copyright retained in `LICENSE`.

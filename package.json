@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "One inbox for your agents on every host, as a dashboard or as your sidebar. See what needs you, then Settle or Snooze it.",
+  "description": "Paseo's sidebar lists workspaces; this inbox lists agents, as a dashboard or as your sidebar. See what needs you across all hosts, then Settle or Snooze it.",
   "license": "MIT",
   "author": "Fohong Wang (https://github.com/wangfh5)",
   "contributors": [
