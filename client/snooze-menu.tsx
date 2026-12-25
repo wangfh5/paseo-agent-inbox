@@ -1,6 +1,6 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { Modal } from "@getpaseo/plugin/client/ui";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { formatWake } from "./inbox";
 import {
@@ -13,22 +13,15 @@ import {
 
 type Theme = PluginSurfaceProps["theme"];
 
-/** The preset list: label on the left, wake time on the right, then "Custom…". */
-export function SnoozeMenu({
-  theme,
-  now,
-  onPick,
-  onCustom,
-}: {
-  theme: Theme;
-  now: number;
-  onPick(until: number): void;
-  onCustom(): void;
-}) {
+export type MenuItem = { id: string; label: string; detail?: string; onPress(): void };
+
+/** A menu drawn in place, below what opened it: label on the left, detail on the right. */
+export function InlineMenu({ theme, groups }: { theme: Theme; groups: MenuItem[][] }) {
   const styles = useMemo(
     () => ({
       menu: {
-        marginTop: 6,
+        marginHorizontal: 8,
+        marginBottom: 8,
         paddingVertical: 4,
         borderRadius: 10,
         borderWidth: 1,
@@ -59,30 +52,57 @@ export function SnoozeMenu({
     [theme],
   );
   const [hovered, setHovered] = useState<string | null>(null);
-  const item = (id: string, label: string, time: string | null, onPress: () => void) => (
-    <Pressable
-      key={id}
-      accessibilityRole="menuitem"
-      accessibilityLabel={time ? `${label}, ${time}` : label}
-      onPress={onPress}
-      onPointerEnter={() => setHovered(id)}
-      onPointerLeave={() => setHovered((current) => (current === id ? null : current))}
-      style={[styles.item, hovered === id && styles.hovered]}
-    >
-      <Text style={styles.label}>{label}</Text>
-      {time ? <Text style={styles.time}>{time}</Text> : null}
-    </Pressable>
-  );
+  const clear = (id: string) => setHovered((current) => (current === id ? null : current));
   return (
     <View accessibilityRole="menu" style={styles.menu}>
-      {snoozeOptions(now).map((option) =>
-        item(option.id, option.label, formatWake(option.until, now, true), () =>
-          onPick(option.until),
-        ),
-      )}
-      <View style={styles.divider} />
-      {item("custom", "Custom…", null, onCustom)}
+      {groups.map((items, index) => (
+        <Fragment key={items[0]?.id}>
+          {index > 0 ? <View style={styles.divider} /> : null}
+          {items.map(({ id, label, detail, onPress }) => (
+            <Pressable
+              key={id}
+              accessibilityRole="menuitem"
+              accessibilityLabel={detail ? `${label}, ${detail}` : label}
+              onPress={onPress}
+              onPointerEnter={() => setHovered(id)}
+              onPointerLeave={() => clear(id)}
+              onFocus={() => setHovered(id)}
+              onBlur={() => clear(id)}
+              style={[styles.item, hovered === id && styles.hovered]}
+            >
+              <Text style={styles.label}>{label}</Text>
+              {detail ? <Text style={styles.time}>{detail}</Text> : null}
+            </Pressable>
+          ))}
+        </Fragment>
+      ))}
     </View>
+  );
+}
+
+/** The presets with their wake times, then "Custom…". */
+export function SnoozeMenu({
+  theme,
+  now,
+  onPick,
+  onCustom,
+}: {
+  theme: Theme;
+  now: number;
+  onPick(until: number): void;
+  onCustom(): void;
+}) {
+  const presets = snoozeOptions(now).map(({ id, label, until }) => ({
+    id,
+    label,
+    detail: formatWake(until, now, true),
+    onPress: () => onPick(until),
+  }));
+  return (
+    <InlineMenu
+      theme={theme}
+      groups={[presets, [{ id: "custom", label: "Custom…", onPress: onCustom }]]}
+    />
   );
 }
 
@@ -162,7 +182,13 @@ export function CustomSnoozeModal({
       fieldGroup: { flex: 1, gap: 6 },
       fieldLabel: { color: theme.colors.foreground, fontSize: 13, fontWeight: "600" as const },
       field,
-      fieldInput: { flex: 1, color: theme.colors.foreground, fontSize: 14, paddingVertical: 6 },
+      fieldInput: {
+        flex: 1,
+        minWidth: 0,
+        color: theme.colors.foreground,
+        fontSize: 14,
+        paddingVertical: 6,
+      },
       units: { flexDirection: "row" as const, gap: 6 },
       unit: { ...field, flex: 1, justifyContent: "center" as const },
       unitOn: {

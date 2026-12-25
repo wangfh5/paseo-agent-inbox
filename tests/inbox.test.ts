@@ -8,8 +8,9 @@ import {
   orderRows,
   relativeAge,
   type Section,
+  statusOf,
 } from "../client/inbox";
-import { NO_PROJECT, placement } from "../client/monitor";
+import { NO_PROJECT, placeOf } from "../client/monitor";
 import { settleRecord, snoozeRecord } from "../client/triage";
 import { buildObservation } from "../client/use-inbox";
 import { ALPHA, BETA, childOf, entry, finished, permission } from "./fixtures";
@@ -203,7 +204,7 @@ describe("multiple hosts", () => {
       {},
       { showSubagents: false, now: NOW, baselineAt: NATIVE_ONLY },
     );
-    expect(placement(loose)).toBe(NO_PROJECT);
+    expect(placeOf(loose)).toEqual({ place: NO_PROJECT, branch: null });
     expect(layout(items, {}, "no project").working).toEqual(["L"]);
   });
 
@@ -479,5 +480,57 @@ describe("formatWake", () => {
     expect(formatWake(new Date(2026, 10, 4, 9, 0).getTime(), now, true)).toBe("09:00");
     expect(formatWake(new Date(2026, 10, 9, 9, 0).getTime(), now)).toBe("Mon 09:00");
     expect(formatWake(new Date(2026, 10, 12, 9, 0).getTime(), now)).toBe("11/12 09:00");
+  });
+});
+
+describe("placeOf", () => {
+  const place = (project: object) => placeOf(entry({}, ALPHA, project as never));
+  const git = (currentBranch: string | null) => ({ cwd: "/w", isGit: true, currentBranch });
+
+  test("shows the workspace only when it says more than the project", () => {
+    expect(place({ projectName: "paper-manager", workspaceName: "Paper manager" }).place).toBe(
+      "paper-manager",
+    );
+    expect(place({ projectName: "arthur", workspaceName: "Arthur" }).place).toBe("arthur");
+    expect(place({ projectName: "app", workspaceName: "master" }).place).toBe("app");
+    expect(place({ projectName: "app", workspaceName: "fix-login" }).place).toBe("app / fix-login");
+    expect(place({ projectName: "论文", workspaceName: "笔记" }).place).toBe("论文 / 笔记");
+  });
+
+  test("shows a branch that is neither a default nor a repeat", () => {
+    const at = (branch: string | null) =>
+      place({ projectName: "app", workspaceName: "Fix login", checkout: git(branch) }).branch;
+    expect(at("main")).toBeNull();
+    expect(at(null)).toBeNull();
+    expect(at("fix-login")).toBeNull();
+    expect(at("release/2")).toBe("release/2");
+  });
+});
+
+describe("statusOf", () => {
+  const status = (agent: Parameters<typeof entry>[0], records = {}) =>
+    statusOf(
+      deriveInbox([entry(agent)], records, {
+        showSubagents: true,
+        now: Date.parse("2026-11-01T12:00:00.000Z"),
+        baselineAt: NATIVE_ONLY,
+      })[0] as InboxItem,
+    );
+
+  test("names what the agent is waiting for or doing", () => {
+    expect(status({ status: "running" })).toBe("running");
+    expect(status(finished("2026-11-01T11:00:00.000Z"))).toBe("finished");
+    expect(status({ status: "error" })).toBe("error");
+    expect(status({ status: "running", pendingPermissions: [permission("p")] as never })).toBe(
+      "permission",
+    );
+  });
+
+  test("is null once the agent is settled", () => {
+    const agent = finished("2026-11-01T11:00:00.000Z");
+    const now = Date.parse("2026-11-01T11:30:00.000Z");
+    expect(
+      status(agent, { "srv-alpha/agent-1": settleRecord(entry(agent).agent, now) }),
+    ).toBeNull();
   });
 });

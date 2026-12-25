@@ -9,18 +9,6 @@ export type HostScope = {
   label: string;
 };
 
-export const HOST_PALETTE = ["#7aa2f7", "#bb9af7", "#7dcfff", "#9ece6a", "#e0af68", "#f7768e"];
-
-/** A stable accent color per host, derived from the server id. */
-export function hostColor(scope: HostScope | null): string {
-  if (!scope) return "#8b8b8b";
-  let hash = 0;
-  for (let index = 0; index < scope.serverId.length; index += 1) {
-    hash = (hash * 31 + scope.serverId.charCodeAt(index)) | 0;
-  }
-  return HOST_PALETTE[Math.abs(hash) % HOST_PALETTE.length] ?? "#8b8b8b";
-}
-
 /**
  * Entries tagged by the host they were listed from, and with the labels of their workspace when
  * the host's workspace list had it.
@@ -101,16 +89,29 @@ export function age(since: number, now: number): string {
 /** Since Paseo 0.22 an agent's workspace can belong to no project; Paseo's sidebar calls it this. */
 export const NO_PROJECT = "No project";
 
-export function placement(entry: AgentEntry): string {
+const DEFAULT_BRANCHES = new Set(["main", "master"]);
+
+/** Case, spaces and ASCII punctuation aside, so "paper-manager" equals "Paper manager". */
+function nameKey(name: string): string {
+  return name.toLowerCase().replace(/[\s!-/:-@[-`{-~]+/g, "");
+}
+
+/**
+ * Where an agent runs: "project / workspace", and its branch. The workspace and the branch are
+ * left out when they are a default branch or repeat a name already shown.
+ */
+export function placeOf(entry: AgentEntry): { place: string; branch: string | null } {
   const { project } = entry;
-  if (!project) return NO_PROJECT;
+  if (!project) return { place: NO_PROJECT, branch: null };
+  const shown = [project.projectName];
+  const adds = (name: string | null | undefined): name is string =>
+    Boolean(name) &&
+    !DEFAULT_BRANCHES.has((name ?? "").toLowerCase()) &&
+    !shown.some((other) => nameKey(other) === nameKey(name ?? ""));
   const workspace = project.workspaceName?.trim();
-  const scope =
-    workspace && workspace !== project.projectName
-      ? `${project.projectName} / ${workspace}`
-      : project.projectName;
+  if (adds(workspace)) shown.push(workspace);
   const branch = project.checkout.isGit ? project.checkout.currentBranch : null;
-  return branch ? `${scope} · ${branch}` : scope;
+  return { place: shown.join(" / "), branch: adds(branch) ? branch : null };
 }
 
 export function title(entry: AgentEntry): string {

@@ -2,9 +2,10 @@ import type { PluginPopoverProps, PluginSidebarItemProps } from "@getpaseo/plugi
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { useMemo } from "react";
 import { Pressable, Text, View } from "react-native";
+import { identityColor, isDark } from "./colors";
 import { requestAgentOpen } from "./focus-request";
 import { activityAt, type InboxItem, stateLabel } from "./inbox";
-import { age, hostColor, title } from "./monitor";
+import { age, title } from "./monitor";
 import { useInbox } from "./use-inbox";
 
 export const INBOX_SCREEN_ID = "inbox";
@@ -114,7 +115,9 @@ function AttentionPopover({ theme, layout, openScreen, close }: PluginPopoverPro
             : "Nothing needs attention"}
       </Text>
       {shown.map((item) => {
-        const color = item.host ? hostColor(item.host) : theme.colors.foregroundMuted;
+        const color = item.host
+          ? identityColor(item.host.serverId, isDark(theme.colors))
+          : theme.colors.foregroundMuted;
         return (
           <Pressable
             key={item.key}
