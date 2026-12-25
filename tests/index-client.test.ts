@@ -78,7 +78,7 @@ describe("client entry", () => {
     expect(removed.sort()).toEqual([...registered].sort());
   });
 
-  test("Open agent inbox navigates to the screen", () => {
+  test("Open Agent Inbox navigates to the screen", () => {
     const { client, commands } = host();
     contribute(client);
     const openScreen = vi.fn();

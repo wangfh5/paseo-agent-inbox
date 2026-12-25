@@ -1,6 +1,6 @@
 {
   "id": "agent-inbox",
-  "name": "Agent inbox",
+  "name": "Agent Inbox",
   "description": "Paseo's sidebar lists workspaces; this inbox lists agents. See what needs you across all hosts, then Settle or Snooze it.",
   "translations": {
     "zh-CN": {

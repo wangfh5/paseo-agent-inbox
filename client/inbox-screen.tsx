@@ -704,7 +704,7 @@ function InboxSections({
         ) : (
           <>
             <Text style={styles.toolbarTitle} numberOfLines={1}>
-              Inbox
+              Agent Inbox
             </Text>
             {iconButton("Search agents", "Search", () => setSearching(true))}
           </>

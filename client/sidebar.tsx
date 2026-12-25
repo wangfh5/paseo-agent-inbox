@@ -42,7 +42,7 @@ export function InboxSidebarItem({
   return (
     <SidebarRow
       icon="Inbox"
-      label="Agent inbox"
+      label="Agent Inbox"
       active={currentScreen?.screenId === INBOX_SCREEN_ID}
       onPress={() => openScreen({ screenId: INBOX_SCREEN_ID })}
       trailing={
@@ -151,7 +151,7 @@ function AttentionPopover({ theme, layout, openScreen, close }: PluginPopoverPro
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Open agent inbox"
+        accessibilityLabel="Open Agent Inbox"
         onPress={() => {
           close();
           openScreen({ screenId: INBOX_SCREEN_ID, params: { view: "attention" } });
