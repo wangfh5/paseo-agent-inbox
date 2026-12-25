@@ -13,7 +13,7 @@ The goal is to get things done: handle what needs you, then **Settle** it, or **
 
 Forked from [omercnet's Agent Monitor](https://github.com/omercnet/paseo-plugins/tree/main/agent-monitor) (4.4.1, commit `eaa702b`). MIT, original copyright retained in `LICENSE`.
 
-![Agent inbox on a wide screen: Needs attention on the left, Snoozed and Settled on the right](docs/images/inbox-desktop.png)
+![Agent Inbox on a wide screen: Needs attention on the left, Snoozed and Settled on the right](docs/images/inbox-desktop.png)
 
 ## What it does
 
@@ -26,7 +26,7 @@ Forked from [omercnet's Agent Monitor](https://github.com/omercnet/paseo-plugins
 
 ## Use it as the sidebar
 
-The inbox can also replace Paseo's workspace list: pick **Agent inbox** in Settings > Sidebar > Sidebar view, or run **Toggle agent inbox sidebar** from the Command Center. It is the same inbox (sections, search, Settle, Snooze, settings and records), in the stacked layout on the sidebar's background, with the open agent's row marked. It is never switched on for you.
+The inbox can also replace Paseo's workspace list: pick **Agent Inbox** in Settings > Sidebar > Sidebar view, or run **Toggle Agent Inbox sidebar** from the Command Center. It is the same inbox (sections, search, Settle, Snooze, settings and records), in the stacked layout on the sidebar's background, with the open agent's row marked. It is never switched on for you.
 
 ![The inbox as Paseo's sidebar, next to an open agent](docs/images/sidebar-view.png)
 

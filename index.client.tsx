@@ -18,7 +18,7 @@ function contributeSidebarView(client: PluginClientContext): () => void {
   const openSettings = () => client.openSettings("inbox");
   const removeView = client.addSidebarView({
     id: INBOX_SIDEBAR_VIEW_ID,
-    title: "Agent inbox",
+    title: "Agent Inbox",
     description: "Agents that need you, working, snoozed and settled, across all hosts",
     // biome-ignore lint/correctness/noComponentHookFactories: created once per installation, not per render; it closes over `client`.
     Component: (props: PluginSidebarViewProps) => (
@@ -27,7 +27,7 @@ function contributeSidebarView(client: PluginClientContext): () => void {
   });
   const removeToggle = client.addCommandCenterItem({
     id: "toggle-inbox-sidebar",
-    title: "Toggle agent inbox sidebar",
+    title: "Toggle Agent Inbox sidebar",
     icon: "PanelLeft",
     keywords: ["sidebar", "inbox", "agents", "workspaces", "default", "view"],
     context: "global",
@@ -63,7 +63,7 @@ export default function contribute(client: PluginClientContext) {
   });
   const removeScreen = client.addScreen({
     id: INBOX_SCREEN_ID,
-    title: "Agent inbox",
+    title: "Agent Inbox",
     // biome-ignore lint/correctness/noComponentHookFactories: created once per installation, not per render; it closes over `client.openSettings`.
     Component: (props: PluginScreenProps) => (
       <InboxScreen
@@ -76,12 +76,12 @@ export default function contribute(client: PluginClientContext) {
   });
   const removeSidebarItem = client.addSidebarHeaderItem({
     id: "inbox",
-    title: "Agent inbox",
+    title: "Agent Inbox",
     Component: InboxSidebarItem,
   });
   const removeOpenInbox = client.addCommandCenterItem({
     id: "open-inbox",
-    title: "Open agent inbox",
+    title: "Open Agent Inbox",
     icon: "Inbox",
     keywords: ["agents", "sessions", "inbox", "attention", "triage"],
     context: "global",
@@ -91,7 +91,7 @@ export default function contribute(client: PluginClientContext) {
   });
   const removeConfigure = client.addCommandCenterItem({
     id: "configure-inbox",
-    title: "Configure agent inbox",
+    title: "Configure Agent Inbox",
     icon: "Settings",
     keywords: ["settings", "preferences", "inbox", "subagents", "labels", "hide"],
     context: "global",
