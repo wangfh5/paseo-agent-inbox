@@ -24,6 +24,15 @@ Forked from [omercnet's Agent Monitor](https://github.com/omercnet/paseo-plugins
 - **Sections, not filters.** Every agent sits in exactly one of four peer sections and moves as its state changes: **Needs attention**, **Working** (live timer), **Snoozed** and **Settled**. A finished turn lifts an agent from Working into Needs attention; Settle drops it into Settled, Snooze into Snoozed. Settled also holds idle agents with nothing pending. On wide screens (≥ 720px) they sit in two columns of up to 640px: on the left Needs attention on top with Working parked at the bottom, so a finished turn moves up; on the right Snoozed (only when non-empty, sized to its rows) above Settled. Every section has a header that collapses it and scrolls on its own. Narrower screens and phones stack the four sections in one 560px column with attention cards on top and Working / Snoozed / Settled at the bottom (the last two collapsed); their headers stick to the top while scrolling, so any list can be collapsed from wherever you are. Cards lead with the agent title and its status (time, Working timer, or a colored permission/error); below it the project / workspace, then host and branch with Paseo-style icons (host only with several hosts, branch only when it differs from the workspace). Rows in Snoozed and Settled start with a fixed-width glyph (a check for agents you settled, Paseo's quiet idle dot otherwise) so they sit indented under their section headers. Search (title, host, project, path, model) narrows every section. Row actions appear on hover on desktop and always on touch screens.
 - **Attention is yours to settle.** Paseo's own signals still count (`deriveAgentStateBucket` order: a pending permission or an error, then running, then the native unread flag), and every turn you started needs attention once it finishes, until you settle it, even after you have read it. Heartbeat and other automated turns surface through the native unread flag only, and never end a settle or snooze (see below). `closed` means the runtime was released but the agent is resumable, so it counts as idle (or attention when it finished unread), never as archived. Archived agents are not listed, nor are agents whose workspace was archived (they can outlive the workspace archive; Paseo's own sidebar hides them too). That check is skipped for a host whose workspace list fails or is truncated, and for agents without a workspace id.
 
+## Use it as the sidebar
+
+The inbox can also replace Paseo's workspace list: pick **Agent inbox** in Settings > Sidebar > Sidebar view, or run **Toggle agent inbox sidebar** from the Command Center. It is the same inbox (sections, search, Settle, Snooze, settings and records), in the stacked layout at sidebar density, with the open agent's row marked. It is never switched on for you.
+
+![The inbox as Paseo's sidebar, next to an open agent](docs/images/sidebar-view.png)
+
+- **Show workspaces**, the last button beside the search field, or the same command switches back. Paseo offers a plugin's commands only on pages of the host it is installed on, so the button is the way back from another host's agent.
+- It needs Paseo 0.21, the first version with the API to switch views. On older versions the dashboard works as before and the view is not offered.
+
 ## Settle and Snooze
 
 Both are the inbox's own records. They never change the agent, its unread state or its native attention flag.
@@ -62,7 +71,7 @@ The records live in a host-scoped Paseo settings document (`triage`) of the host
 
 ## Install
 
-Requires Paseo 0.14. Plugins are trusted, unsandboxed code. Plugins must be enabled on the target daemon (`"pluginsEnabled": true` in its `config.json`, then `paseo daemon reload`).
+Requires Paseo 0.14 (0.21 for the [sidebar view](#use-it-as-the-sidebar)). Plugins are trusted, unsandboxed code. Plugins must be enabled on the target daemon (`"pluginsEnabled": true` in its `config.json`, then `paseo daemon reload`).
 
 From the [Paseo plugin registry](https://paseo.sh/plugins/wangfh5/agent-inbox), which installs the reviewed version:
 

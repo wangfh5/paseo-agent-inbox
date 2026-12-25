@@ -1,7 +1,45 @@
-import type { PluginClientContext, PluginScreenProps } from "@getpaseo/plugin/client";
+import type {
+  PluginClientContext,
+  PluginScreenProps,
+  PluginSidebarViewProps,
+} from "@getpaseo/plugin/client";
 import { InboxScreen } from "./client/inbox-screen";
 import { InboxSettingsScreen } from "./client/settings-screen";
 import { INBOX_SCREEN_ID, InboxSidebarItem } from "./client/sidebar";
+import { INBOX_SIDEBAR_VIEW_ID, InboxSidebarView } from "./client/sidebar-view";
+
+/**
+ * The inbox as an optional replacement for Paseo's workspace list. Paseo before 0.21 has no
+ * `sidebarView` controller, so there would be no command to switch back: it keeps the dashboard only.
+ */
+function contributeSidebarView(client: PluginClientContext): () => void {
+  if (!client.sidebarView) return () => {};
+  const openSettings = () => client.openSettings("inbox");
+  const showWorkspaces = () => void client.sidebarView.selectDefault();
+  const removeView = client.addSidebarView({
+    id: INBOX_SIDEBAR_VIEW_ID,
+    title: "Agent inbox",
+    description: "Agents that need you, working, snoozed and settled, across all hosts",
+    // biome-ignore lint/correctness/noComponentHookFactories: created once per installation, not per render; it closes over `client`.
+    Component: (props: PluginSidebarViewProps) => (
+      <InboxSidebarView {...props} openSettings={openSettings} showWorkspaces={showWorkspaces} />
+    ),
+  });
+  const removeToggle = client.addCommandCenterItem({
+    id: "toggle-inbox-sidebar",
+    title: "Toggle agent inbox sidebar",
+    icon: "PanelLeft",
+    keywords: ["sidebar", "inbox", "agents", "workspaces", "default", "view"],
+    context: "global",
+    async onSelect() {
+      await client.sidebarView.toggle(INBOX_SIDEBAR_VIEW_ID);
+    },
+  });
+  return () => {
+    removeToggle();
+    removeView();
+  };
+}
 
 export default function contribute(client: PluginClientContext) {
   const removeSettings = client.addSettingsScreen({
@@ -48,8 +86,10 @@ export default function contribute(client: PluginClientContext) {
       openSettings("inbox");
     },
   });
+  const removeSidebarView = contributeSidebarView(client);
 
   return () => {
+    removeSidebarView();
     removeConfigure();
     removeOpenInbox();
     removeSidebarItem();

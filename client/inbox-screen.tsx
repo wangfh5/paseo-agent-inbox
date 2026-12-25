@@ -37,11 +37,20 @@ import { settleRecord, snoozeRecord } from "./triage";
 import { useInbox } from "./use-inbox";
 
 const CLOCK_INTERVAL_MS = 15_000;
+/** The sidebar view is always mounted; its ages read in minutes, so a minute is enough. */
+const SIDEBAR_CLOCK_MS = 60_000;
 /** Single-column width, so rows never stretch across a wide window. */
 const COLUMN_MAX_WIDTH = 560;
 /** At this screen width and above, sections sit side by side in two columns. */
 const BOARD_MIN_WIDTH = 720;
 const BOARD_MAX_WIDTH = 1320;
+
+type InboxViewProps = Pick<PluginSurfaceProps, "theme" | "layout"> & {
+  openAgent?(agent: { agentId: string; serverId?: string }): void;
+  onOpenSettings(): void;
+  /** Present when the inbox renders as Paseo's sidebar: denser, with the open agent marked. */
+  sidebar?: { activeAgentKey: string | null; showWorkspaces(): void };
+};
 
 type InboxScreenProps = PluginSurfaceProps & {
   onOpenSettings(): void;
@@ -66,7 +75,19 @@ export function InboxScreen(props: InboxScreenProps) {
     return () => clearTimeout(handoff);
   }, [props.navigation, props.openAgentToken]);
 
-  const inbox = useInbox(CLOCK_INTERVAL_MS);
+  return (
+    <InboxView
+      theme={props.theme}
+      layout={props.layout}
+      openAgent={props.navigation?.openAgent}
+      onOpenSettings={props.onOpenSettings}
+    />
+  );
+}
+
+/** The whole inbox UI, shared by the dashboard screen and the sidebar view. */
+export function InboxView(props: InboxViewProps) {
+  const inbox = useInbox(props.sidebar ? SIDEBAR_CLOCK_MS : CLOCK_INTERVAL_MS);
   if (!inbox.settings) {
     return (
       <View style={{ flex: 1, padding: 24, backgroundColor: props.theme.colors.surface0 }}>
@@ -79,13 +100,13 @@ export function InboxScreen(props: InboxScreenProps) {
 
 type Theme = PluginSurfaceProps["theme"];
 
-function useStyles(theme: Theme, compact: boolean) {
+function useStyles(theme: Theme, compact: boolean, dense: boolean) {
   return useMemo(() => {
-    const gutter = compact ? 10 : 14;
+    const gutter = compact ? 10 : dense ? 8 : 14;
     const muted = theme.colors.foregroundMuted;
     const row = { flexDirection: "row" as const, alignItems: "center" as const };
     // One text inset for everything inside a column: headers, card content, rows, hints.
-    const inset = 12;
+    const inset = dense ? 10 : 12;
     return {
       gutter,
       screen: { flex: 1, backgroundColor: theme.colors.surface0 },
@@ -141,23 +162,23 @@ function useStyles(theme: Theme, compact: boolean) {
       card: {
         marginBottom: 6,
         paddingHorizontal: inset,
-        paddingVertical: 10,
-        borderRadius: 10,
-        gap: 4,
+        paddingVertical: dense ? 6 : 10,
+        borderRadius: dense ? 8 : 10,
+        gap: dense ? 2 : 4,
         backgroundColor: theme.colors.surface1,
       },
       cardHovered: { backgroundColor: theme.colors.surface2 },
-      cardBody: { gap: 4 },
+      cardBody: { gap: dense ? 2 : 4 },
       cardMetaPress: { flex: 1, minHeight: 26, justifyContent: "center" as const },
       cardTop: { flexDirection: "row" as const, alignItems: "flex-start" as const, gap: 8 },
       cardTitle: {
         flex: 1,
         color: theme.colors.foreground,
-        fontSize: 15,
+        fontSize: dense ? 13 : 15,
         fontWeight: "600" as const,
       },
       cardStatus: { ...row, gap: 4, paddingTop: 2 },
-      cardPlace: { color: muted, fontSize: 13 },
+      cardPlace: { color: muted, fontSize: dense ? 12 : 13 },
       // Tall enough for the action buttons, so revealing them never resizes the card.
       cardBottom: { ...row, gap: 8, minHeight: 26 },
       cardMeta: { ...row, flexWrap: "wrap" as const, columnGap: 10, rowGap: 2 },
@@ -178,16 +199,16 @@ function useStyles(theme: Theme, compact: boolean) {
         gap: 6,
         backgroundColor: theme.colors.surface0,
         paddingHorizontal: inset,
-        paddingTop: 18,
+        paddingTop: dense ? 10 : 18,
         paddingBottom: 4,
       },
       sectionTitle: { flex: 1, color: muted, fontSize: 12, fontWeight: "700" as const },
       sectionCount: { color: muted, fontSize: 12, fontVariant: ["tabular-nums" as const] },
-      line: { ...row, gap: 6, minHeight: 34, paddingRight: inset, borderRadius: 8 },
+      line: { ...row, gap: 6, minHeight: dense ? 28 : 34, paddingRight: inset, borderRadius: 8 },
       linePress: { ...row, flex: 1, gap: 8, alignSelf: "stretch" as const },
       lineInset: inset,
       // Snoozed and Settled rows are parked or done: quieter than headers and cards until hovered.
-      lineTitle: { flex: 1, color: muted, fontSize: 14 },
+      lineTitle: { flex: 1, color: muted, fontSize: dense ? 13 : 14 },
       lineTitleHovered: { color: theme.colors.foreground },
       lineGlyph: {
         width: 14,
@@ -202,9 +223,15 @@ function useStyles(theme: Theme, compact: boolean) {
         opacity: 0.5,
       },
       lineProject: { color: muted, fontSize: 12, opacity: 0.75 },
-      lineHost: { ...row, gap: 3 },
-      lineHostText: { color: muted, fontSize: 11, opacity: 0.85 },
+      // In a narrow column a long host name must not push the title out.
+      lineHost: { ...row, gap: 3, ...(dense ? { maxWidth: "30%" as const } : null) },
+      lineHostText: { color: muted, fontSize: 11, opacity: 0.85, flexShrink: 1 },
       lineHovered: { backgroundColor: theme.colors.surface1 },
+      // The agent open in the main pane: an accent edge, so it differs from a hovered row.
+      active: {
+        backgroundColor: theme.colors.surface2,
+        boxShadow: `inset 3px 0 0 0 ${theme.colors.accent}`,
+      },
       snoozeTime: { ...row, gap: 4 },
       snoozeText: {
         color: theme.colors.accent,
@@ -240,7 +267,7 @@ function useStyles(theme: Theme, compact: boolean) {
         paddingHorizontal: gutter / 2 + inset,
       },
     };
-  }, [compact, theme]);
+  }, [compact, dense, theme]);
 }
 
 type Styles = ReturnType<typeof useStyles>;
@@ -293,13 +320,14 @@ function workingSince(item: InboxItem): number {
 function InboxSections({
   theme,
   layout,
-  navigation,
+  openAgent: navigateToAgent,
   onOpenSettings,
+  sidebar,
   inbox,
   settings,
-}: InboxScreenProps & { inbox: ReturnType<typeof useInbox>; settings: InboxSettings }) {
+}: InboxViewProps & { inbox: ReturnType<typeof useInbox>; settings: InboxSettings }) {
   const { monitor, triage, now } = inbox;
-  const styles = useStyles(theme, layout.compact);
+  const styles = useStyles(theme, layout.compact, sidebar !== undefined && !layout.compact);
   const [needle, setNeedle] = useState("");
   const [hovered, setHovered] = useState<string | null>(null);
   const [snoozeMenu, setSnoozeMenu] = useState<string | null>(null);
@@ -308,9 +336,17 @@ function InboxSections({
   const [width, setWidth] = useState(0);
   const columns = !layout.compact && width >= BOARD_MIN_WIDTH;
   // Stacked: Snoozed and Settled start collapsed. Columns: each has its own column, so open.
-  const isOpen = (section: Section) => open[section] ?? (columns || section === "working");
+  const isOpen = (section: Section) =>
+    open[section] ?? (columns || section === "working" || section === "attention");
   const toggle = (section: Section) =>
     setOpen((current) => ({ ...current, [section]: !isOpen(section) }));
+  // A sidebar column is short: scroll a card up when its snooze menu would open below the fold.
+  const scroller = useRef<ScrollView>(null);
+  const viewport = useRef({ top: 0, height: 0 });
+  const revealCard = ({ y, height }: { y: number; height: number }) => {
+    const top = y + height - viewport.current.height;
+    if (top > viewport.current.top) scroller.current?.scrollTo({ y: top, animated: true });
+  };
   const records = triage.records ?? {};
   const sections = useMemo(
     () => buildSections(inbox.items ?? [], records, needle),
@@ -348,11 +384,11 @@ function InboxSections({
   );
   const openAgent = useCallback(
     (item: InboxItem) =>
-      navigation?.openAgent({
+      navigateToAgent?.({
         agentId: item.entry.agent.id,
         ...(item.host ? { serverId: item.host.serverId } : null),
       }),
-    [navigation],
+    [navigateToAgent],
   );
 
   const iconAction = (label: string, icon: string, onPress: () => void) => (
@@ -413,6 +449,7 @@ function InboxSections({
     ].filter(Boolean);
     const loud = !working && state !== "finished" && state !== "idle" && state !== "closed";
     const isHovered = hovered === item.key;
+    const isActive = sidebar?.activeAgentKey === item.key;
     const showActions = alwaysShowActions || isHovered;
     const open = () => openAgent(item);
     return (
@@ -421,13 +458,25 @@ function InboxSections({
       // nested in them, and stay clickable even while visually concealed.
       <View
         key={item.key}
+        onLayout={
+          sidebar &&
+          ((event) => {
+            if (snoozeMenu === item.key) revealCard(event.nativeEvent.layout);
+          })
+        }
         onPointerEnter={() => setHovered(item.key)}
         onPointerLeave={() => setHovered((current) => (current === item.key ? null : current))}
-        style={[styles.card, isHovered && styles.cardHovered, { marginLeft: depth * 14 }]}
+        style={[
+          styles.card,
+          isHovered && styles.cardHovered,
+          isActive && styles.active,
+          { marginLeft: depth * 14 },
+        ]}
       >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Open agent ${name}`}
+          aria-selected={sidebar && isActive}
           onPress={open}
           style={({ pressed }) => [styles.cardBody, pressed && styles.pressed]}
         >
@@ -493,6 +542,7 @@ function InboxSections({
     const name = title(item.entry);
     const until = Date.parse(records[item.key]?.until ?? "");
     const isHovered = hovered === item.key;
+    const isActive = sidebar?.activeAgentKey === item.key;
     const action =
       item.triage === null
         ? null
@@ -510,11 +560,13 @@ function InboxSections({
           styles.line,
           { paddingLeft: styles.lineInset + depth * 14 },
           isHovered && styles.lineHovered,
+          isActive && styles.active,
         ]}
       >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Open agent ${name}`}
+          aria-selected={sidebar && isActive}
           onPress={() => openAgent(item)}
           style={({ pressed }) => [styles.linePress, pressed && styles.pressed]}
         >
@@ -527,7 +579,10 @@ function InboxSections({
               <View style={styles.lineDot} />
             )}
           </View>
-          <Text style={[styles.lineTitle, isHovered && styles.lineTitleHovered]} numberOfLines={1}>
+          <Text
+            style={[styles.lineTitle, (isHovered || isActive) && styles.lineTitleHovered]}
+            numberOfLines={1}
+          >
             {name}
             <Text style={styles.lineProject}>
               {"   "}
@@ -603,7 +658,7 @@ function InboxSections({
         const { key, rows } = part as { key: Section; rows: ReactNode[] };
         if (rows.length === 0) continue;
         sticky.push(children.length);
-        children.push(header(key, SECTION_TITLES[key], rows.length));
+        children.push(header(key, SECTION_TITLES[key], sections[key].length));
         if (isOpen(key)) children.push(...rows);
       } else if (part) {
         children.push(part);
@@ -642,7 +697,18 @@ function InboxSections({
   );
 
   const stacked = stack([
-    ...attentionCards,
+    // The dashboard's single column leads with bare cards; a sidebar names and collapses them too.
+    ...(sidebar
+      ? [
+          {
+            key: "attention" as const,
+            rows:
+              loading || attentionCards.length > 0
+                ? attentionCards
+                : [empty("Nothing needs attention")],
+          },
+        ]
+      : attentionCards),
     <View key="spacer" style={styles.spacer} />,
     { key: "working", rows: workingCards },
     { key: "snoozed", rows: snoozedRows },
@@ -686,6 +752,16 @@ function InboxSections({
           >
             <Icon name="Settings" size={15} color={theme.colors.foregroundMuted} />
           </Pressable>
+          {sidebar ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Show workspaces"
+              onPress={sidebar.showWorkspaces}
+              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+            >
+              <Icon name="Folders" size={15} color={theme.colors.foregroundMuted} />
+            </Pressable>
+          ) : null}
         </View>
         {monitor.failedHosts.length > 0 ? (
           <Text style={styles.error}>{monitor.failedHosts.join(", ")} unreachable</Text>
@@ -710,7 +786,18 @@ function InboxSections({
             </View>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={styles.content} stickyHeaderIndices={stacked.sticky}>
+          <ScrollView
+            ref={scroller}
+            contentContainerStyle={styles.content}
+            stickyHeaderIndices={stacked.sticky}
+            scrollEventThrottle={32}
+            onScroll={(event) => {
+              viewport.current.top = event.nativeEvent.contentOffset.y;
+            }}
+            onLayout={(event) => {
+              viewport.current.height = event.nativeEvent.layout.height;
+            }}
+          >
             {stacked.children}
           </ScrollView>
         )}

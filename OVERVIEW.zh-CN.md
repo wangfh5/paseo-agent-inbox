@@ -13,6 +13,8 @@ Paseo 自带的侧栏是 **workspace** 的侧栏，不是 agent 的侧栏（agen
 
 打开聊天查看并不等于 Settle，所以不会因为点开过就从待办里消失。宽屏上分为两栏：左侧上方是 Needs attention、下方是 Working，右侧上方是 Snoozed、下方是 Settled；窄屏和手机上则排成一列。搜索可以匹配标题、主机、项目、路径和模型。
 
+收件箱也可以代替 Paseo 的 workspace 列表，直接当侧栏用：在 Settings > Sidebar > Sidebar view 里选 **Agent inbox**，或在 Command Center 里运行 **Toggle agent inbox sidebar**。区块、搜索、Settle、Snooze 和设置都与页面相同，并会标出当前打开的 agent。点搜索框旁的 **Show workspaces** 可以切回去。默认不启用，需要你自己选。
+
 默认隐藏子 agent，列表、计数和徽标都不包含它们。判断依据是 agent 自身 Paseo 元数据中记录的父 agent，因此父 agent 离线、已存档或在其他主机上时，子 agent 同样会被隐藏；被 detach 的 agent 会重新显示为顶层 agent。不会根据标题猜测。所属 workspace 已存档的 agent 不会显示，这与 Paseo 自身侧栏一致。打开 **Show subagents** 设置后，子 agent 会缩进显示在父 agent 下方。
 
 设置里的 **Show agents from** 可以按 workspace 标签筛选收件箱，有三种模式：**All**（全部）、**Only selected labels**（只看选中的标签）和 **All except selected labels**（排除选中的标签）。各主机上正在使用的标签会自动列出，直接点选；其他标签也可以自己添加。子 agent 跟随父 agent，所有主机上的列表、计数和徽标保持一致。例如排除 `bot`，bot 的 workspace 就不会出现；或者只看 `work`。默认显示全部。
@@ -23,4 +25,4 @@ Paseo 自带的侧栏是 **workspace** 的侧栏，不是 agent 的侧栏（agen
 
 插件通过你现有的主机连接读取 agent 和 workspace 列表，不会修改你的 agent：不改名、不存档、不停止、不发送消息，也不标记已读。Settle 和 Snooze 的状态保存在安装插件的那台主机的设置文档中，该主机的所有客户端共享。建议只装在一台客户端都会连接的主机上；每多装一处，就会多一份互不相通的 Settle 和 Snooze 状态。离线或加载失败的主机会被提示并跳过，其 agent 的 Settle 和 Snooze 状态会保留；30 天内没有任何客户端看到过的记录会被清理。每台主机最多读取最新的 2000 个 agent，超出时徽标会显示为下限，例如 "5+"。
 
-需要 Paseo 0.14 或更高版本。基于 omercnet 的 Agent monitor 改写。
+需要 Paseo 0.14 或更高版本；侧栏视图需要 0.21 或更高版本。基于 omercnet 的 Agent monitor 改写。
