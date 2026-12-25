@@ -8,6 +8,7 @@ import {
   labelChoices,
   labelFilterOf,
   labelModeOf,
+  titleTags,
   toggleLabel,
 } from "../shared/inbox-settings";
 import { ALPHA, BETA, childOf, entry, finished } from "./fixtures";
@@ -138,6 +139,53 @@ describe("only selected workspace labels", () => {
     };
     const { entries: unlabelled } = mergeHostAgents([{ host: ALPHA, data }]);
     expect(only(["bot"], unlabelled)).toEqual(["unknown"]);
+  });
+});
+
+describe("hidden title starts", () => {
+  const agents = [
+    entry({ id: "slack", title: "[Slack] DM - hi", ...ATTENTION }),
+    entry({ id: "child", title: "Look it up", ...childOf("slack"), ...ATTENTION }),
+    entry({ id: "main", title: "Arthur", ...ATTENTION }),
+    entry({ id: "about", title: "Fix [Slack] titles", ...ATTENTION }),
+    entry({ id: "untitled", title: null, ...ATTENTION }),
+  ];
+  const shown = (hiddenTitles: string[]) =>
+    ids(deriveInbox(agents, {}, { showSubagents: true, now: NOW, baselineAt: NOW, hiddenTitles }));
+
+  test("hides matching agents and their subagents, only at the start of the title", () => {
+    expect(DEFAULT_SETTINGS.hiddenTitles).toEqual([]);
+    expect(shown([])).toHaveLength(5);
+    expect(shown(["[Slack]"])).toEqual(["about", "main", "untitled"]);
+    expect(shown([" [slack]  dm"])).toEqual(["about", "main", "untitled"]);
+    expect(shown(["[Slack] #"])).toHaveLength(5);
+    expect(shown(["  "])).toHaveLength(5);
+  });
+
+  test("works together with the label filter", () => {
+    const items = deriveInbox(
+      entries.map((item) =>
+        item.agent.id === "side" ? { ...item, agent: { ...item.agent, title: "[Slack] x" } } : item,
+      ),
+      {},
+      {
+        showSubagents: true,
+        now: NOW,
+        baselineAt: NOW,
+        labelFilter: { mode: "only", labels: ["bot"] },
+        hiddenTitles: ["[Slack]"],
+      },
+    );
+    expect(ids(items)).toEqual(["beta-bot", "far", "main", "worker"]);
+  });
+
+  test("offers bracketed tags that at least two titles start with", () => {
+    expect(titleTags(["[Slack] a", " [slack] b", "[Handoff] c", "Fix [Handoff]"])).toEqual([
+      "[Slack]",
+    ]);
+    expect(titleTags(["【周报】一", "【周报】二"])).toEqual(["【周报】"]);
+    expect(titleTags(["［飞书］一", "［飞书］二"])).toEqual(["［飞书］"]);
+    expect(titleTags(["[]", "[]", "[ open", "[ open", "", ""])).toEqual([]);
   });
 });
 
