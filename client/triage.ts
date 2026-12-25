@@ -31,7 +31,7 @@ function hasPermissionOrError(agent: AttentionSource): boolean {
  * Paseo's `getAgentWaitingOn`, which a client bundle cannot import. Older hosts send only the
  * background work, and hosts older still send neither.
  */
-function isWaiting(agent: AttentionSource): boolean {
+export function isWaiting(agent: AttentionSource): boolean {
   const { waitingOn, backgroundWork } = agent;
   return (waitingOn ?? backgroundWork?.runningCount ?? backgroundWork?.count ?? 0) > 0;
 }
@@ -131,15 +131,23 @@ export function wantsAttention(
 }
 
 /**
- * Whether a record still holds, ignoring whether the agent is running or waiting right now. A record holds
- * until the agent shows a new event (a user prompt, a permission request or an error); reading the
- * chat is not an event, nor is a heartbeat or other automated turn finishing. A snooze also ends at
- * its wake time, after which those automated turns surface again through Paseo's unread flag.
+ * Whether a record still holds. It holds until the agent shows a new event (a user prompt, a
+ * permission request or an error); reading the chat is not an event, nor is running, waiting, or a
+ * heartbeat or other automated turn finishing. A snooze also ends at its wake time, after which
+ * those automated turns surface again through Paseo's unread flag. A Settle made on a permission
+ * request covers that request, not the result that comes after it, so it ends once the agent has
+ * stopped with no request or error left.
  */
 export function recordHolds(record: TriageRecord, agent: AttentionSource, now: number): boolean {
   if (record.kind === "snoozed") {
     const until = record.until ? Date.parse(record.until) : Number.NaN;
     if (!(until > now)) return false;
+  } else if (
+    record.sig.permissions.length > 0 &&
+    !isBusy(baseStateOf(agent)) &&
+    !hasPermissionOrError(agent)
+  ) {
+    return false;
   }
   return !wakesSnooze(newEventSince(record.sig, signatureOf(agent)));
 }

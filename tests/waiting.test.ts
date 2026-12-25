@@ -184,6 +184,54 @@ describe("a request from a hidden subagent", () => {
     }
   });
 
+  test("joins an error or request of the parent's own", () => {
+    const failed = parent({ status: "error", lastError: "overloaded" });
+    const both = inbox([failed, blocked]);
+    expect(both.section()).toBe("attention");
+    expect(stateLabel(both.item())).toBe(SUBAGENT_REQUEST_LABEL);
+
+    // Settled on its own request; the subagent asks afterwards.
+    const own = parent(asks("p1"));
+    const records = { [PARENT]: settleRecord(own.agent, NOW) };
+    expect(inbox([own], records).section()).toBe("settled");
+    const later = inbox([own, blocked], records);
+    expect(later.section()).toBe("attention");
+    expect(later.item().entry.agent.pendingPermissions.map(({ id }) => id)).toEqual([
+      "p1",
+      "srv-alpha/S:r1",
+    ]);
+    expect(later.pruned()).toEqual([PARENT]);
+  });
+
+  test("a settled error stays settled once the request beside it is answered", () => {
+    const failed = parent({ status: "error", lastError: "overloaded" });
+    const settled = settleRecord(inbox([failed, blocked]).item().entry.agent, NOW);
+    const records = { [PARENT]: settled };
+    const answered = inbox([failed, child("S", { status: "running" })], records);
+    expect(answered.section()).toBe("settled");
+    expect(answered.pruned()).toEqual([]);
+  });
+
+  test("a Settle on a request does not cover the result after it", () => {
+    const own = parent({ waitingOn: 0, ...asks("p1") });
+    const surfaced = inbox([parent(), blocked]).item().entry;
+    for (const { agent } of [own, surfaced]) {
+      const records = { [PARENT]: settleRecord(agent, NOW) };
+      const running = inbox([parent({ status: "running" })], records);
+      expect(running.section()).toBe("working");
+      expect(running.pruned()).toEqual([]);
+      const done = inbox([parent({ waitingOn: 0 })], records);
+      expect(done.section()).toBe("attention");
+      expect(done.pruned()).toEqual([PARENT]);
+    }
+  });
+
+  test("is as old as the request, not as the subagent's last unread result", () => {
+    const updatedAt = "2026-11-03T09:50:00.000Z";
+    const stale = child("S", { ...finished(PROMPT), ...asks("r1"), updatedAt });
+    expect(activityAt(inbox([parent(), stale]).item())).toBe(Date.parse(updatedAt));
+  });
+
   test("a parent cycle or an unlisted parent changes nothing", () => {
     const loop = [child("A", asks("r1"), "B"), child("B", {}, "A")];
     expect(surfaceSubagentRequests(loop, {})).toBe(loop);

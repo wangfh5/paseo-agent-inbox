@@ -16,6 +16,7 @@ import {
   baseStateOf,
   effectiveTriage,
   isBusy,
+  isWaiting,
   type TriageState,
   wantsAttention,
 } from "./triage";
@@ -101,7 +102,7 @@ function relate(entries: readonly AgentEntry[], { labelFilter, hiddenTitles = []
 /**
  * Marks each waiting agent whose hidden subagent, at any depth and on any host, asks for approval.
  * Nothing else in the inbox would show that request, so it joins the agent's own pending
- * permissions. Every rule for those then applies: the agent needs attention, a Settle or Snooze
+ * permissions, also when an error or a request of its own already needs attention. Every rule for those then applies: the agent needs attention, a Settle or Snooze
  * covers the requests it was made on, and a later request ends it. Subagents the user filtered out
  * stay out. Used only while subagents are hidden; otherwise they show up themselves.
  */
@@ -121,18 +122,22 @@ export function surfaceSubagentRequests(
       seen.add(top);
       top = byKey.get(parents.get(top) ?? "");
     }
-    if (!top || parents.has(top) || baseStateOf(top.agent) !== "waiting") continue;
+    if (!top || parents.has(top) || !isWaiting(top.agent)) continue;
+    if (baseStateOf(top.agent) === "running") continue;
     const key = keyOf(top);
     const known = requests.get(key) ?? { ids: [], at: 0 };
     known.ids.push(...agent.pendingPermissions.map(({ id }) => ({ id: `${keyOf(entry)}:${id}` })));
-    known.at = Math.max(known.at, Date.parse(agent.attentionTimestamp ?? agent.updatedAt) || 0);
+    known.at = Math.max(known.at, Date.parse(agent.updatedAt) || 0);
     requests.set(key, known);
   }
   if (requests.size === 0) return entries;
   return entries.map((entry) => {
     const found = requests.get(keyOf(entry));
     if (!found) return entry;
-    const pendingPermissions = found.ids as AgentEntry["agent"]["pendingPermissions"];
+    const pendingPermissions = [
+      ...entry.agent.pendingPermissions,
+      ...found.ids,
+    ] as AgentEntry["agent"]["pendingPermissions"];
     const marked: ScopedAgentEntry = {
       ...entry,
       agent: { ...entry.agent, pendingPermissions },
