@@ -149,16 +149,40 @@ describe("a request from a hidden subagent", () => {
     expect(section("srv-alpha/S")).toBe("attention");
   });
 
-  test("filtered or archived subagents, and parents that do not wait, are left alone", () => {
+  test("filtered or archived subagents are left alone", () => {
     expect(inbox([parent(), blocked], {}, { hiddenTitles: ["Sub"] }).section()).toBe("working");
     const labelled = { ...blocked, workspaceLabels: ["bot"] } as AgentEntry;
     const labelFilter = { mode: "hide" as const, labels: ["bot"] };
     expect(inbox([parent(), labelled], {}, { labelFilter }).section()).toBe("working");
     const archived = child("S", { ...asks("r1"), archivedAt: ENDED });
     expect(inbox([parent(), archived]).section()).toBe("working");
-    expect(inbox([parent({ status: "running" }), blocked]).section()).toBe("working");
-    const idle = inbox([parent({ waitingOn: 0 }), blocked]);
-    expect(subagentRequestAt(idle.item())).toBeNull();
+  });
+
+  test("reaches you while the parent itself runs, until it is answered", () => {
+    const running = parent({ status: "running" });
+    const { items, item, section } = inbox([running, blocked]);
+    expect(section()).toBe("attention");
+    expect(stateLabel(item())).toBe(SUBAGENT_REQUEST_LABEL);
+    expect(attentionSummary({ items, truncated: false, failed: false })?.count).toBe(1);
+
+    const granted = child("S", { status: "running" });
+    expect(inbox([running, granted]).section()).toBe("working");
+    expect(statusOf(inbox([running, granted]).item())).toBe("running");
+
+    // Settled instead: quiet for this request, but not for the result after it.
+    const records = { [PARENT]: settleRecord(item().entry.agent, NOW) };
+    expect(inbox([running, blocked], records).section()).toBe("settled");
+    expect(inbox([running, granted], records).section()).toBe("working");
+    expect(inbox([parent({ waitingOn: 0 })], records).section()).toBe("attention");
+  });
+
+  test("reaches you when the parent stopped without waiting for the subagent", () => {
+    const stopped = parent({ waitingOn: 0 });
+    const records = { [PARENT]: settleRecord(stopped.agent, NOW) };
+    expect(inbox([stopped], records).section()).toBe("settled");
+    const asked = inbox([stopped, blocked], records);
+    expect(asked.section()).toBe("attention");
+    expect(stateLabel(asked.item())).toBe(SUBAGENT_REQUEST_LABEL);
   });
 
   test("Settle and Snooze cover this request but not a later one", () => {
