@@ -91,10 +91,16 @@ export function titleStartsWith(title: string, start: string): boolean {
   return key !== "" && labelKey(title).startsWith(key);
 }
 
-/** The bracketed tags titles start with, such as "[Slack]" or "【Slack】", once each and sorted. */
+/**
+ * The bracketed tags at least two titles start with, such as "[Slack]" or "【Slack】", once each
+ * and sorted. A tag used once is rarely a kind of agent, so it is not offered.
+ */
 export function titleTags(titles: readonly string[]): string[] {
   const tags = titles.flatMap(
     (title) => title.match(/^\s*(\[[^[\]]+\]|【[^【】]+】|［[^［］]+］)/)?.[1] ?? [],
   );
-  return labelChoices(tags, []).sort((left, right) => left.localeCompare(right));
+  const counts = new Map<string, number>();
+  for (const tag of tags) counts.set(labelKey(tag), (counts.get(labelKey(tag)) ?? 0) + 1);
+  const repeated = tags.filter((tag) => (counts.get(labelKey(tag)) ?? 0) > 1);
+  return labelChoices(repeated, []).sort((left, right) => left.localeCompare(right));
 }

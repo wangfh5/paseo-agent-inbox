@@ -179,13 +179,13 @@ describe("hidden title starts", () => {
     expect(ids(items)).toEqual(["beta-bot", "far", "main", "worker"]);
   });
 
-  test("offers the bracketed tags in use", () => {
-    expect(
-      titleTags(["[Slack] a", " [slack] b", "[Handoff] c", "Fix [this]", "[]", "[ open", ""]),
-    ).toEqual(["[Handoff]", "[Slack]"]);
-    expect(
-      titleTags(["【周报】十二月", "［飞书］你好", "【 没写完", "说明【周报】"]).sort(),
-    ).toEqual(["【周报】", "［飞书］"].sort());
+  test("offers bracketed tags that at least two titles start with", () => {
+    expect(titleTags(["[Slack] a", " [slack] b", "[Handoff] c", "Fix [Handoff]"])).toEqual([
+      "[Slack]",
+    ]);
+    expect(titleTags(["【周报】一", "【周报】二"])).toEqual(["【周报】"]);
+    expect(titleTags(["［飞书］一", "［飞书］二"])).toEqual(["［飞书］"]);
+    expect(titleTags(["[]", "[]", "[ open", "[ open", "", ""])).toEqual([]);
   });
 });
 
