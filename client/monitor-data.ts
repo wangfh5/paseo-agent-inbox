@@ -7,7 +7,13 @@ import {
   observeDirectoryInvalidation,
   retainShared,
 } from "./directory-observation";
-import { type AgentEntry, type HostScope, type PaseoApi, withHostScope } from "./monitor";
+import {
+  type AgentEntry,
+  type HostScope,
+  type PaseoApi,
+  type WorkspaceInfo,
+  withHostScope,
+} from "./monitor";
 
 const PAGE_LIMIT = 200;
 const MAX_PAGES = 10;
@@ -23,8 +29,8 @@ export type MonitorData = {
    * full. Archived workspaces are absent from the workspace list.
    */
   activeWorkspaceIds?: ReadonlySet<string> | null;
-  /** Label names per listed workspace id; partial when the workspace list was truncated. */
-  workspaceLabels?: ReadonlyMap<string, readonly string[]>;
+  /** The listed workspaces by id; partial when the workspace list was truncated. */
+  workspaces?: ReadonlyMap<string, WorkspaceInfo>;
 };
 
 export async function loadAgents(
@@ -46,26 +52,26 @@ export async function loadAgents(
 }
 
 /**
- * The active workspaces' labels by id. `activeWorkspaceIds` is null when the list hit the page
+ * The active workspaces' names and labels by id. `activeWorkspaceIds` is null when the list hit the page
  * cap, since a missing id would then not mean archived.
  */
 export async function loadActiveWorkspaces(paseo: PaseoApi): Promise<{
   activeWorkspaceIds: Set<string> | null;
-  workspaceLabels: Map<string, string[]>;
+  workspaces: Map<string, WorkspaceInfo>;
 }> {
-  const workspaceLabels = new Map<string, string[]>();
+  const workspaces = new Map<string, WorkspaceInfo>();
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const result = await paseo.workspaces.list({
       includeBackground: true,
       page: { limit: PAGE_LIMIT, ...(cursor ? { cursor } : {}) },
     });
-    for (const workspace of result.entries)
-      workspaceLabels.set(workspace.id, workspace.labels ?? []);
+    for (const { id, name, labels } of result.entries)
+      workspaces.set(id, { name, labels: labels ?? [] });
     cursor = result.pageInfo.hasMore ? (result.pageInfo.nextCursor ?? undefined) : undefined;
-    if (!cursor) return { activeWorkspaceIds: new Set(workspaceLabels.keys()), workspaceLabels };
+    if (!cursor) return { activeWorkspaceIds: new Set(workspaces.keys()), workspaces };
   }
-  return { activeWorkspaceIds: null, workspaceLabels };
+  return { activeWorkspaceIds: null, workspaces };
 }
 
 /**
@@ -85,6 +91,8 @@ export function inArchivedWorkspace(
 export type MultiHostMonitor = {
   /** Online hosts in a stable order. */
   hosts: HostScope[];
+  /** Every configured host's id, online or not, sorted; `hostColor` goes by it. */
+  hostIds: string[];
   /** Entries from every host, tagged with the host they were listed from. */
   entries: AgentEntry[];
   /** True when any host's agent list hit the page cap. */
@@ -123,7 +131,7 @@ async function loadHostAgents(host: HostScope): Promise<MonitorData> {
   return {
     ...agents,
     activeWorkspaceIds: workspaces?.activeWorkspaceIds ?? null,
-    workspaceLabels: workspaces?.workspaceLabels,
+    workspaces: workspaces?.workspaces,
   };
 }
 
@@ -147,15 +155,11 @@ export function mergeHostAgents(loaded: ReadonlyArray<{ host: HostScope; data: M
       if (inArchivedWorkspace(entry, data.activeWorkspaceIds)) continue;
       const workspaceId = entry.agent.workspaceId;
       entries.push(
-        withHostScope(
-          entry,
-          host,
-          workspaceId ? data.workspaceLabels?.get(workspaceId) : undefined,
-        ),
+        withHostScope(entry, host, workspaceId ? data.workspaces?.get(workspaceId) : undefined),
       );
     }
-    for (const names of data.workspaceLabels?.values() ?? []) {
-      for (const name of names)
+    for (const workspace of data.workspaces?.values() ?? []) {
+      for (const name of workspace.labels)
         if (!labels.has(labelKey(name))) labels.set(labelKey(name), name.trim());
     }
     truncated = truncated || data.truncated;
@@ -180,6 +184,7 @@ export function useAllHostsMonitor(): MultiHostMonitor {
         .sort((left, right) => left.serverId.localeCompare(right.serverId)),
     [hosts],
   );
+  const hostIds = useMemo(() => [...new Set(hosts.map((host) => host.serverId))].sort(), [hosts]);
   const queryClient = useQueryClient();
   const queryKey = useMemo(
     () => ["agent-inbox", "agents", "all", online.map((host) => host.serverId).join(",")],
@@ -245,6 +250,7 @@ export function useAllHostsMonitor(): MultiHostMonitor {
   const data = query.data;
   return {
     hosts: online,
+    hostIds,
     entries: data?.entries ?? [],
     truncated: data?.truncated ?? false,
     failedHosts: data?.failedHosts ?? [],

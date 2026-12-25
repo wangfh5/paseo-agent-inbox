@@ -2,9 +2,10 @@ import type { PluginPopoverProps, PluginSidebarItemProps } from "@getpaseo/plugi
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { useMemo } from "react";
 import { Pressable, Text, View } from "react-native";
+import { hostColor, isDark } from "./colors";
 import { requestAgentOpen } from "./focus-request";
 import { activityAt, type InboxItem, stateLabel } from "./inbox";
-import { age, hostColor, title } from "./monitor";
+import { age, title } from "./monitor";
 import { useInbox } from "./use-inbox";
 
 export const INBOX_SCREEN_ID = "inbox";
@@ -41,7 +42,7 @@ export function InboxSidebarItem({
   return (
     <SidebarRow
       icon="Inbox"
-      label="Agent inbox"
+      label="Agent Inbox"
       active={currentScreen?.screenId === INBOX_SCREEN_ID}
       onPress={() => openScreen({ screenId: INBOX_SCREEN_ID })}
       trailing={
@@ -68,7 +69,7 @@ function openAgent(openScreen: PluginPopoverProps["openScreen"], item: InboxItem
 
 /** The attention queue, from the same derivation as the badge and the screen. */
 function AttentionPopover({ theme, layout, openScreen, close }: PluginPopoverProps) {
-  const { items, summary, now } = useInbox(SIDEBAR_CLOCK_MS);
+  const { items, summary, now, monitor } = useInbox(SIDEBAR_CLOCK_MS);
   const queue = useMemo(
     () =>
       (items ?? [])
@@ -114,7 +115,9 @@ function AttentionPopover({ theme, layout, openScreen, close }: PluginPopoverPro
             : "Nothing needs attention"}
       </Text>
       {shown.map((item) => {
-        const color = item.host ? hostColor(item.host) : theme.colors.foregroundMuted;
+        const color = item.host
+          ? hostColor(item.host.serverId, monitor.hostIds, isDark(theme.colors))
+          : theme.colors.foregroundMuted;
         return (
           <Pressable
             key={item.key}
@@ -148,7 +151,7 @@ function AttentionPopover({ theme, layout, openScreen, close }: PluginPopoverPro
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Open agent inbox"
+        accessibilityLabel="Open Agent Inbox"
         onPress={() => {
           close();
           openScreen({ screenId: INBOX_SCREEN_ID, params: { view: "attention" } });

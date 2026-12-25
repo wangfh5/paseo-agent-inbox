@@ -251,6 +251,26 @@ export function stateLabel(item: InboxItem): string {
   return agent.status;
 }
 
+export type AgentStatus = "permission" | "error" | "running" | "finished";
+
+export const STATUS_LABELS: Record<AgentStatus, string> = {
+  permission: "Needs permission",
+  error: "Error",
+  running: "Working",
+  finished: "Finished",
+};
+
+/** What the badge on an agent's icon shows; null when nothing is pending, as for settled agents. */
+export function statusOf(item: InboxItem): AgentStatus | null {
+  const { agent } = item.entry;
+  if (sectionOf(item) === "settled") return null;
+  if (agent.pendingPermissions.length > 0 || agent.attentionReason === "permission") {
+    return "permission";
+  }
+  if (agent.status === "error" || agent.attentionReason === "error") return "error";
+  return item.base === "running" ? "running" : "finished";
+}
+
 /** The badge count, or null when it cannot be trusted yet. A failed or truncated host makes it a lower bound. */
 export function attentionSummary(state: {
   items: readonly InboxItem[] | null;

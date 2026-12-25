@@ -31,7 +31,9 @@ function merged(
         entries: agents,
         truncated: false,
         activeWorkspaceIds: new Set(Object.keys(workspaces)),
-        workspaceLabels: new Map(Object.entries(workspaces)),
+        workspaces: new Map(
+          Object.entries(workspaces).map(([id, labels]) => [id, { name: id, labels }]),
+        ),
       },
     })),
   );

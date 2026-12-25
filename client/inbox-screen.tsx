@@ -10,16 +10,20 @@ import {
   useState,
 } from "react";
 import {
-  Animated,
-  Easing,
   Platform,
+  type PointerEvent,
   Pressable,
   ScrollView,
+  type StyleProp,
   Text,
   TextInput,
+  type TextStyle,
   View,
 } from "react-native";
 import type { InboxSettings } from "../shared/inbox-settings";
+import { AgentIcon } from "./agent-icon";
+import { CloseOnEscape } from "./close-on-escape";
+import { hostColor, isDark, statusColor, surfacesOf } from "./colors";
 import { peekAgentOpen, takeAgentOpen } from "./focus-request";
 import {
   activityAt,
@@ -28,20 +32,32 @@ import {
   type InboxRow,
   relativeAge,
   SECTION_TITLES,
+  SECTIONS,
   type Section,
-  stateLabel,
+  STATUS_LABELS,
+  statusOf,
 } from "./inbox";
-import { delegatedFromServerId, NO_PROJECT, title } from "./monitor";
+import { delegatedFromServerId, placeOf, title } from "./monitor";
 import { CustomSnoozeModal, SnoozeMenu } from "./snooze-menu";
 import { settleRecord, snoozeRecord } from "./triage";
 import { useInbox } from "./use-inbox";
 
 const CLOCK_INTERVAL_MS = 15_000;
+/** The sidebar view is always mounted; its ages read in minutes, so a minute is enough. */
+const SIDEBAR_CLOCK_MS = 60_000;
 /** Single-column width, so rows never stretch across a wide window. */
 const COLUMN_MAX_WIDTH = 560;
+const SEARCH_MAX_WIDTH = 360;
 /** At this screen width and above, sections sit side by side in two columns. */
 const BOARD_MIN_WIDTH = 720;
 const BOARD_MAX_WIDTH = 1320;
+
+type InboxViewProps = Pick<PluginSurfaceProps, "theme" | "layout"> & {
+  openAgent?(agent: { agentId: string; serverId?: string }): void;
+  onOpenSettings(): void;
+  /** Present when the inbox renders as Paseo's sidebar, which marks the open agent. */
+  sidebar?: { activeAgentKey: string | null };
+};
 
 type InboxScreenProps = PluginSurfaceProps & {
   onOpenSettings(): void;
@@ -66,10 +82,23 @@ export function InboxScreen(props: InboxScreenProps) {
     return () => clearTimeout(handoff);
   }, [props.navigation, props.openAgentToken]);
 
-  const inbox = useInbox(CLOCK_INTERVAL_MS);
+  return (
+    <InboxView
+      theme={props.theme}
+      layout={props.layout}
+      openAgent={props.navigation?.openAgent}
+      onOpenSettings={props.onOpenSettings}
+    />
+  );
+}
+
+/** The whole inbox UI, shared by the dashboard screen and the sidebar view. */
+export function InboxView(props: InboxViewProps) {
+  const inbox = useInbox(props.sidebar ? SIDEBAR_CLOCK_MS : CLOCK_INTERVAL_MS);
   if (!inbox.settings) {
+    const { base } = surfacesOf(props.theme.colors, props.sidebar !== undefined);
     return (
-      <View style={{ flex: 1, padding: 24, backgroundColor: props.theme.colors.surface0 }}>
+      <View style={{ flex: 1, padding: 24, backgroundColor: base }}>
         <Text style={{ color: props.theme.colors.foregroundMuted }}>Loading inbox…</Text>
       </View>
     );
@@ -79,46 +108,59 @@ export function InboxScreen(props: InboxScreenProps) {
 
 type Theme = PluginSurfaceProps["theme"];
 
-function useStyles(theme: Theme, compact: boolean) {
+/**
+ * Sizes, spacing and type follow Paseo's own sidebar, for the sidebar view and the dashboard
+ * alike. The two differ in their background (see `surfacesOf`) and toolbar.
+ */
+function useStyles(theme: Theme, sidebar: boolean, touch: boolean) {
   return useMemo(() => {
-    const gutter = compact ? 10 : 14;
-    const muted = theme.colors.foregroundMuted;
+    const { foreground, foregroundMuted: muted } = theme.colors;
+    const surfaces = surfacesOf(theme.colors, sidebar);
+    const small = theme.fontSize?.sm ?? 12;
     const row = { flexDirection: "row" as const, alignItems: "center" as const };
-    // One text inset for everything inside a column: headers, card content, rows, hints.
-    const inset = 12;
+    const centered = { alignItems: "center" as const, justifyContent: "center" as const };
+    // Paseo's focus ring sits outside its target, where the scroll views here would clip it.
+    const pressable = { borderRadius: 8, outlineOffset: -2 };
+    const button = touch ? 36 : 24;
+    // Lines the settings icon up with the section chevrons.
+    const toolbarEnd = touch ? 5 : 10;
     return {
-      gutter,
-      screen: { flex: 1, backgroundColor: theme.colors.surface0 },
+      surfaces,
+      screen: { flex: 1, backgroundColor: surfaces.base },
       container: { flex: 1, width: "100%" as const, alignSelf: "center" as const },
-      board: { flex: 1, flexDirection: "row" as const, gap: 8, paddingHorizontal: gutter / 2 },
-      boardColumn: { flex: 1, minWidth: 0, maxWidth: 640 },
+      board: { flex: 1, flexDirection: "row" as const, gap: 8 },
+      boardColumn: { flex: 1, minWidth: 0 },
       // Keeps Working at the bottom of its column when Needs attention is collapsed.
       columnSpacer: { flex: 1 },
-      boardContent: { paddingBottom: gutter },
-      paneFill: { flex: 1 },
-      paneShort: { flexGrow: 0, maxHeight: 240, marginBottom: 8 },
+      paneHeader: { paddingHorizontal: 8 },
+      paneFill: { flex: 1, marginBottom: 8 },
+      paneShort: { flexGrow: 0, maxHeight: 280 },
       paneBottom: { flexGrow: 0, maxHeight: 360 },
-      columnHeader: {
-        ...row,
-        gap: 6,
-        paddingHorizontal: inset,
-        paddingTop: 6,
-        paddingBottom: 8,
+      content: {
+        flexGrow: 1,
+        paddingHorizontal: 8,
+        // On phones, Paseo's floating buttons cover the bottom of the sidebar.
+        paddingBottom: sidebar && touch ? 88 : 14,
       },
-      columnTitle: {
-        flex: 1,
-        color: theme.colors.foreground,
-        fontSize: 14,
-        fontWeight: "600" as const,
-      },
-      // Same outer edge as the columns and cards below.
-      header: {
+      spacer: { flexGrow: 1 },
+
+      toolbar: {
         ...row,
         gap: 8,
-        paddingHorizontal: gutter / 2,
-        paddingTop: gutter,
-        paddingBottom: 8,
+        paddingLeft: 8,
+        paddingRight: toolbarEnd,
+        paddingTop: 14,
+        paddingBottom: 10,
       },
+      sidebarToolbar: {
+        ...row,
+        gap: 2,
+        minHeight: touch ? 44 : 32,
+        marginBottom: 6,
+        paddingLeft: 16,
+        paddingRight: toolbarEnd,
+      },
+      toolbarTitle: { flex: 1, color: muted, fontSize: small, lineHeight: 16 },
       searchBox: {
         ...row,
         flex: 1,
@@ -126,162 +168,136 @@ function useStyles(theme: Theme, compact: boolean) {
         paddingHorizontal: 10,
         minHeight: 34,
         borderRadius: 8,
-        backgroundColor: theme.colors.surface1,
+        backgroundColor: surfaces.field,
       },
-      searchInput: { flex: 1, color: theme.colors.foreground, fontSize: 14, paddingVertical: 6 },
-      iconButton: {
-        width: 30,
-        height: 30,
-        borderRadius: 8,
-        alignItems: "center" as const,
-        justifyContent: "center" as const,
-      },
-      content: { flexGrow: 1, paddingHorizontal: gutter / 2, paddingBottom: gutter },
-      spacer: { flexGrow: 1, minHeight: 20 },
-      card: {
-        marginBottom: 6,
-        paddingHorizontal: inset,
-        paddingVertical: 10,
-        borderRadius: 10,
-        gap: 4,
-        backgroundColor: theme.colors.surface1,
-      },
-      cardHovered: { backgroundColor: theme.colors.surface2 },
-      cardBody: { gap: 4 },
-      cardMetaPress: { flex: 1, minHeight: 26, justifyContent: "center" as const },
-      cardTop: { flexDirection: "row" as const, alignItems: "flex-start" as const, gap: 8 },
-      cardTitle: {
+      // Across both columns, a full-width field would be the heaviest thing on the screen.
+      searchBoxWide: { maxWidth: SEARCH_MAX_WIDTH, marginRight: "auto" as const },
+      // Lines its icon up with the rows' icons.
+      sidebarSearchBox: { minHeight: 28, marginLeft: -8, paddingHorizontal: 8 },
+      // A web input keeps its default width unless it may shrink, and would push the icon out.
+      searchInput: {
         flex: 1,
-        color: theme.colors.foreground,
-        fontSize: 15,
-        fontWeight: "600" as const,
+        minWidth: 0,
+        color: foreground,
+        fontSize: theme.fontSize?.base ?? 14,
+        paddingVertical: sidebar ? 4 : 6,
+        outlineWidth: 0,
       },
-      cardStatus: { ...row, gap: 4, paddingTop: 2 },
-      cardPlace: { color: muted, fontSize: 13 },
-      // Tall enough for the action buttons, so revealing them never resizes the card.
-      cardBottom: { ...row, gap: 8, minHeight: 26 },
-      cardMeta: { ...row, flexWrap: "wrap" as const, columnGap: 10, rowGap: 2 },
-      metaItem: { ...row, gap: 4, minWidth: 0, flexShrink: 1 },
-      metaText: { color: muted, fontSize: 12, opacity: 0.85, flexShrink: 1 },
-      time: { color: muted, fontSize: 12, fontVariant: ["tabular-nums" as const] },
-      working: { ...row, gap: 4 },
-      workingText: {
-        color: theme.colors.accent,
-        fontSize: 12,
-        fontWeight: "600" as const,
-        fontVariant: ["tabular-nums" as const],
-      },
+      iconButton: { ...pressable, ...centered, borderRadius: 6, width: button, height: button },
+
       // Opaque, because section headers stick to the top of their scroll view.
-      // Far from the group above, close to its own rows, so each group reads as one block.
-      sectionHeader: {
+      sectionHeader: { backgroundColor: surfaces.base, paddingBottom: 2 },
+      sectionPress: {
+        ...pressable,
         ...row,
-        gap: 6,
-        backgroundColor: theme.colors.surface0,
-        paddingHorizontal: inset,
-        paddingTop: 18,
-        paddingBottom: 4,
+        gap: 8,
+        minHeight: touch ? 44 : 30,
+        paddingLeft: 8,
+        paddingRight: 7,
       },
-      sectionTitle: { flex: 1, color: muted, fontSize: 12, fontWeight: "700" as const },
-      sectionCount: { color: muted, fontSize: 12, fontVariant: ["tabular-nums" as const] },
-      line: { ...row, gap: 6, minHeight: 34, paddingRight: inset, borderRadius: 8 },
-      linePress: { ...row, flex: 1, gap: 8, alignSelf: "stretch" as const },
-      lineInset: inset,
-      // Snoozed and Settled rows are parked or done: quieter than headers and cards until hovered.
-      lineTitle: { flex: 1, color: muted, fontSize: 14 },
-      lineTitleHovered: { color: theme.colors.foreground },
-      lineGlyph: {
-        width: 14,
-        alignItems: "center" as const,
-        justifyContent: "center" as const,
+      sectionIcon: { ...centered, width: 16 },
+      sectionTitle: {
+        flexShrink: 1,
+        color: muted,
+        fontSize: 13,
+        lineHeight: 16,
+        fontWeight: "500" as const,
       },
-      lineDot: {
-        width: 6,
-        height: 6,
-        borderRadius: 3,
-        backgroundColor: muted,
-        opacity: 0.5,
-      },
-      lineProject: { color: muted, fontSize: 12, opacity: 0.75 },
-      lineHost: { ...row, gap: 3 },
-      lineHostText: { color: muted, fontSize: 11, opacity: 0.85 },
-      lineHovered: { backgroundColor: theme.colors.surface1 },
-      snoozeTime: { ...row, gap: 4 },
-      snoozeText: {
-        color: theme.colors.accent,
-        fontSize: 12,
+      sectionCount: {
+        flex: 1,
+        color: surfaces.faint,
+        fontSize: small,
+        lineHeight: 16,
         fontVariant: ["tabular-nums" as const],
       },
-      // Fixed width, so "7h" and "19h" end and start in the same column on every row.
-      lineTime: { minWidth: 28, textAlign: "right" as const },
-      // On hover, a line's action takes the place of its time instead of adding a column.
-      lineActionOverlay: {
+      sectionEnd: { height: 14 },
+
+      rowFrame: { borderRadius: 8, marginBottom: 2 },
+      rowLine: row,
+      rowPress: {
+        ...pressable,
+        flex: 1,
+        minWidth: 0,
+        flexDirection: "row" as const,
+        gap: 8,
+        paddingVertical: 8,
+        paddingRight: 10,
+      },
+      rowIcon: { ...centered, height: 20 },
+      rowBody: { flex: 1, minWidth: 0 },
+      rowTop: { flexDirection: "row" as const, gap: 8 },
+      rowTitle: {
+        flex: 1,
+        minWidth: 0,
+        color: foreground,
+        fontSize: theme.fontSize?.base ?? 14,
+        lineHeight: 20,
+        opacity: 0.76,
+      },
+      rowTitleLit: { opacity: 1 },
+      time: {
+        color: surfaces.faint,
+        fontSize: small,
+        lineHeight: 20,
+        fontVariant: ["tabular-nums" as const],
+      },
+      timeLit: { color: muted },
+      wake: { ...row, gap: 3 },
+      meta: { ...row, gap: 8, minWidth: 0 },
+      metaItem: { ...row, gap: 3, minWidth: 0, flexShrink: 1 },
+      metaIcon: { flexShrink: 0 },
+      // The host's name gives way before anything else on the line loses a pixel; its icon stays.
+      metaHost: { minWidth: 12, flexShrink: 10_000 },
+      metaText: { color: muted, fontSize: small, lineHeight: 16, flexShrink: 1 },
+      // With a pointer, a row's actions cover its time and the end of its title, so revealing
+      // them moves nothing.
+      actionOverlay: {
+        ...row,
         position: "absolute" as const,
-        top: 0,
-        bottom: 0,
-        right: inset,
-        justifyContent: "center" as const,
+        top: 6,
+        right: 6,
+        paddingLeft: 6,
+        borderTopLeftRadius: 6,
+        borderBottomLeftRadius: 6,
       },
-      // Touch has no hover, so the action sits after the time; rows without one keep its width.
-      lineActionSlot: { width: 26 },
-      actions: { ...row, gap: 2 },
+      // Touch has no hover, so the actions sit after the text.
+      actionSlot: {
+        ...row,
+        justifyContent: "flex-end" as const,
+        minWidth: 40,
+        paddingRight: 4,
+      },
       concealed: { opacity: 0 },
-      action: {
-        width: 26,
-        height: 26,
-        borderRadius: 6,
-        alignItems: "center" as const,
-        justifyContent: "center" as const,
-      },
       pressed: { opacity: 0.6 },
-      empty: { color: muted, fontSize: 13, paddingHorizontal: inset, paddingVertical: 8 },
+
+      empty: { color: muted, fontSize: 13, paddingHorizontal: 8, paddingVertical: 8 },
       error: {
         color: theme.colors.statusDanger,
-        fontSize: 12,
-        paddingHorizontal: gutter / 2 + inset,
+        fontSize: small,
+        paddingHorizontal: 16,
+        paddingBottom: 6,
       },
     };
-  }, [compact, theme]);
+  }, [theme, sidebar, touch]);
 }
 
-type Styles = ReturnType<typeof useStyles>;
+/**
+ * A click leaves the focus on what was clicked, and the browser draws the focus ring there at the
+ * next key press. Dropping it keeps the ring for people who move by keyboard.
+ */
+const dropPointerFocus = {
+  onPointerUp: (event: PointerEvent) =>
+    (event.currentTarget as unknown as { blur?(): void }).blur?.(),
+};
 
-/** A spinning loader; native driver only where it exists. */
-function Spinner({ color }: { color: string }) {
-  const turn = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.timing(turn, {
-        toValue: 1,
-        duration: 1200,
-        easing: Easing.linear,
-        useNativeDriver: Platform.OS !== "web",
-      }),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [turn]);
-  const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
-  return (
-    <Animated.View style={{ transform: [{ rotate }] }}>
-      <Icon name="LoaderCircle" size={13} color={color} />
-    </Animated.View>
-  );
-}
-
-/** "Working 12s", ticking every second inside this row only. */
-function WorkingSince({ since, styles, color }: { since: number; styles: Styles; color: string }) {
+/** The time an agent has been working, ticking every second inside this row only. */
+function Elapsed({ since, style }: { since: number; style: StyleProp<TextStyle> }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const elapsed = Number.isNaN(since) ? "" : ` ${relativeAge(since, now, false)}`;
-  return (
-    <View style={styles.working}>
-      <Spinner color={color} />
-      <Text style={styles.workingText}>Working{elapsed}</Text>
-    </View>
-  );
+  return <Text style={style}>{relativeAge(since, now, false)}</Text>;
 }
 
 function workingSince(item: InboxItem): number {
@@ -293,40 +309,57 @@ function workingSince(item: InboxItem): number {
 function InboxSections({
   theme,
   layout,
-  navigation,
+  openAgent: navigateToAgent,
   onOpenSettings,
+  sidebar,
   inbox,
   settings,
-}: InboxScreenProps & { inbox: ReturnType<typeof useInbox>; settings: InboxSettings }) {
+}: InboxViewProps & { inbox: ReturnType<typeof useInbox>; settings: InboxSettings }) {
   const { monitor, triage, now } = inbox;
-  const styles = useStyles(theme, layout.compact);
+  // Touch screens have no hover: keep row actions visible there.
+  const touch = layout.compact || Platform.OS !== "web";
+  const styles = useStyles(theme, sidebar !== undefined, touch);
+  const { surfaces } = styles;
+  const { foregroundMuted: muted } = theme.colors;
+  const dark = isDark(theme.colors);
   const [needle, setNeedle] = useState("");
+  const [searching, setSearching] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
+  /** The row whose actions have the keyboard focus. */
+  const [focused, setFocused] = useState<string | null>(null);
   const [snoozeMenu, setSnoozeMenu] = useState<string | null>(null);
   // Explicit toggles only; untouched sections use the layout's default (see isOpen).
   const [open, setOpen] = useState<Partial<Record<Section, boolean>>>({});
   const [width, setWidth] = useState(0);
   const columns = !layout.compact && width >= BOARD_MIN_WIDTH;
   // Stacked: Snoozed and Settled start collapsed. Columns: each has its own column, so open.
-  const isOpen = (section: Section) => open[section] ?? (columns || section === "working");
+  const isOpen = (section: Section) =>
+    open[section] ?? (columns || section === "working" || section === "attention");
   const toggle = (section: Section) =>
     setOpen((current) => ({ ...current, [section]: !isOpen(section) }));
+  // A sidebar column is short: scroll a row up when its snooze menu would open below the fold.
+  const scroller = useRef<ScrollView>(null);
+  const viewport = useRef({ top: 0, height: 0 });
+  const revealRow = ({ y, height }: { y: number; height: number }) => {
+    const top = y + height - viewport.current.height;
+    if (top > viewport.current.top) scroller.current?.scrollTo({ y: top, animated: true });
+  };
   const records = triage.records ?? {};
   const sections = useMemo(
     () => buildSections(inbox.items ?? [], records, needle),
     [inbox.items, records, needle],
   );
   const multiHost = monitor.hosts.length > 1;
-  // Touch screens have no hover: keep row actions visible there.
-  const alwaysShowActions = layout.compact || Platform.OS !== "web";
-
   const settle = useCallback(
-    (item: InboxItem) =>
+    (item: InboxItem) => {
+      // The focused button goes away with this, and does not blur first.
+      setFocused(null);
       triage.apply({
         type: "set",
         key: item.key,
         record: settleRecord(item.entry.agent, Date.now()),
-      }),
+      });
+    },
     [triage],
   );
   const [customFor, setCustomFor] = useState<InboxItem | null>(null);
@@ -349,138 +382,180 @@ function InboxSections({
   if (snoozeMenu !== null && !canSnooze(snoozeMenu)) setSnoozeMenu(null);
   if (customFor !== null && !canSnooze(customFor.key)) setCustomFor(null);
   const restore = useCallback(
-    (item: InboxItem) => triage.apply({ type: "delete", key: item.key }),
+    (item: InboxItem) => {
+      setFocused(null);
+      triage.apply({ type: "delete", key: item.key });
+    },
     [triage],
   );
   const openAgent = useCallback(
     (item: InboxItem) =>
-      navigation?.openAgent({
+      navigateToAgent?.({
         agentId: item.entry.agent.id,
         ...(item.host ? { serverId: item.host.serverId } : null),
       }),
-    [navigation],
+    [navigateToAgent],
   );
 
-  const iconAction = (label: string, icon: string, onPress: () => void) => (
+  const iconButton = (
+    label: string,
+    icon: string,
+    onPress: () => void,
+    { color = muted, row }: { color?: string; row?: string } = {},
+  ) => (
     <Pressable
       key={label}
       accessibilityRole="button"
       accessibilityLabel={label}
-      hitSlop={4}
+      hitSlop={touch ? 4 : 0}
       onPress={onPress}
-      style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+      {...dropPointerFocus}
+      onFocus={row ? () => setFocused(row) : undefined}
+      onBlur={row ? () => setFocused(null) : undefined}
+      style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
     >
-      <Icon name={icon} size={15} color={theme.colors.foregroundMuted} />
+      <Icon name={icon} size={touch ? 16 : 14} color={color} />
     </Pressable>
   );
+  const hoverProps = (key: string) => ({
+    onPointerEnter: () => setHovered(key),
+    onPointerLeave: () => setHovered((current) => (current === key ? null : current)),
+  });
 
-  /** "project / workspace", the workspace dropped when it repeats the project. */
-  const placeText = (item: InboxItem) => {
-    const { project } = item.entry;
-    if (!project) return NO_PROJECT;
-    const workspace = project.workspaceName?.trim();
-    return workspace && workspace !== project.projectName
-      ? `${project.projectName} / ${workspace}`
-      : project.projectName;
-  };
   const metaItem = (key: string, icon: string | null, text: string, color?: string) => (
-    <View key={key} style={styles.metaItem}>
-      {icon ? <Icon name={icon} size={12} color={color ?? theme.colors.foregroundMuted} /> : null}
-      <Text style={[styles.metaText, color ? { color, opacity: 1 } : null]} numberOfLines={1}>
+    <View key={key} style={[styles.metaItem, key === "host" && styles.metaHost]}>
+      {icon ? (
+        <View style={styles.metaIcon}>
+          <Icon name={icon} size={12} color={color ?? muted} />
+        </View>
+      ) : null}
+      <Text style={[styles.metaText, color ? { color } : null]} numberOfLines={1}>
         {text}
       </Text>
     </View>
   );
 
-  const renderCard = ({ item, depth }: InboxRow, working: boolean) => {
-    const { agent } = item.entry;
-    const name = title(item.entry);
-    const state = stateLabel(item);
-    const stateColor =
-      agent.status === "error" || agent.attentionReason === "error"
-        ? theme.colors.statusDanger
-        : agent.pendingPermissions.length > 0
-          ? theme.colors.statusWarning
-          : theme.colors.foregroundMuted;
-    const { project } = item.entry;
-    const branch = project?.checkout.isGit ? project.checkout.currentBranch : null;
-    const delegatedFrom = item.host ? delegatedFromServerId(agent, item.host.serverId) : null;
-    const delegatedLabel = delegatedFrom
-      ? (monitor.hosts.find((host) => host.serverId === delegatedFrom)?.label ?? delegatedFrom)
-      : null;
-    // Tertiary facts with native-style icons; each one appears only when it adds information.
-    const meta = [
-      multiHost && item.host ? metaItem("host", "Server", item.host.label) : null,
-      settings.showPlacement && branch && branch !== project?.workspaceName?.trim()
-        ? metaItem("branch", "GitBranch", branch)
+  /** The second line: where the agent runs, and what else sets it apart. */
+  const metaOf = ({ item, depth }: InboxRow) => {
+    const { host, entry } = item;
+    const { place, branch } = placeOf(entry);
+    const delegatedFrom = host ? delegatedFromServerId(entry.agent, host.serverId) : null;
+    const delegatedLabel =
+      monitor.hosts.find((other) => other.serverId === delegatedFrom)?.label ?? delegatedFrom;
+    return [
+      multiHost && host
+        ? metaItem("host", "Server", host.label, hostColor(host.serverId, monitor.hostIds, dark))
         : null,
+      settings.showPlacement && place ? metaItem("place", null, place) : null,
+      settings.showPlacement && branch ? metaItem("branch", "GitBranch", branch) : null,
       depth === 0 && item.parentKey ? metaItem("subagent", "CornerDownRight", "subagent") : null,
       delegatedLabel ? metaItem("delegated", "ArrowLeftRight", `from ${delegatedLabel}`) : null,
     ].filter(Boolean);
-    const loud = !working && state !== "finished" && state !== "idle" && state !== "closed";
-    const isHovered = hovered === item.key;
-    const showActions = alwaysShowActions || isHovered;
-    const open = () => openAgent(item);
+  };
+
+  /** One agent, the same in every section but for its time and actions. */
+  const renderRow = (row: InboxRow, section: Section) => {
+    const { item, depth } = row;
+    const name = title(item.entry);
+    const status = statusOf(item);
+    const menu = snoozeMenu === item.key;
+    const isActive = sidebar?.activeAgentKey === item.key;
+    const revealed = hovered === item.key || focused === item.key || menu;
+    const fill = isActive ? surfaces.active : revealed ? surfaces.hover : surfaces.base;
+    const lit = isActive || revealed;
+    const until = section === "snoozed" ? Date.parse(records[item.key]?.until ?? "") : Number.NaN;
+    const timeStyle = [styles.time, ...(lit ? [styles.timeLit] : [])];
+    const actions =
+      section === "attention"
+        ? [
+            iconButton(`Settle ${name}`, "Check", () => settle(item), { row: item.key }),
+            iconButton(
+              `Snooze ${name}`,
+              "AlarmClock",
+              () => setSnoozeMenu((current) => (current === item.key ? null : item.key)),
+              { row: item.key },
+            ),
+          ]
+        : item.triage === null
+          ? []
+          : section === "snoozed"
+            ? [iconButton(`Unsnooze ${name}`, "BellRing", () => restore(item), { row: item.key })]
+            : section === "settled"
+              ? [iconButton(`Undo settle ${name}`, "Undo2", () => restore(item), { row: item.key })]
+              : [];
+    const meta = metaOf(row);
     return (
-      // Hover is tracked on the whole card with pointerenter/leave, which do not fire when the
-      // pointer moves onto a child. The action buttons are siblings of the pressable areas, not
-      // nested in them, and stay clickable even while visually concealed.
+      // Hover is tracked on the whole row with pointerenter/leave, which do not fire when the
+      // pointer moves onto a child. The actions are siblings of the pressable area, not nested in
+      // it, and stay clickable even while visually concealed.
       <View
         key={item.key}
-        onPointerEnter={() => setHovered(item.key)}
-        onPointerLeave={() => setHovered((current) => (current === item.key ? null : current))}
-        style={[styles.card, isHovered && styles.cardHovered, { marginLeft: depth * 14 }]}
+        onLayout={
+          sidebar &&
+          ((event) => {
+            if (menu) revealRow(event.nativeEvent.layout);
+          })
+        }
+        {...hoverProps(item.key)}
+        style={[styles.rowFrame, { backgroundColor: fill }]}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Open agent ${name}`}
-          onPress={open}
-          style={({ pressed }) => [styles.cardBody, pressed && styles.pressed]}
-        >
-          <View style={styles.cardTop}>
-            <Text style={styles.cardTitle} numberOfLines={2}>
-              {name}
-            </Text>
-            <View style={styles.cardStatus}>
-              {working ? (
-                <WorkingSince
-                  since={workingSince(item)}
-                  styles={styles}
-                  color={theme.colors.accent}
-                />
-              ) : (
-                <Text style={[styles.time, loud ? { color: stateColor } : null]}>
-                  {loud ? `${state} · ` : ""}
-                  {relativeAge(activityAt(item), now, true)}
-                </Text>
-              )}
-            </View>
-          </View>
-          {settings.showPlacement ? (
-            <Text style={styles.cardPlace} numberOfLines={1}>
-              {placeText(item)}
-            </Text>
-          ) : null}
-        </Pressable>
-        <View style={styles.cardBottom}>
+        <View style={styles.rowLine}>
           <Pressable
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-            onPress={open}
-            style={({ pressed }) => [styles.cardMetaPress, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`Open agent ${name}${status ? `, ${STATUS_LABELS[status]}` : ""}`}
+            aria-selected={sidebar && isActive}
+            onPress={() => openAgent(item)}
+            {...dropPointerFocus}
+            style={({ pressed }) => [
+              styles.rowPress,
+              { paddingLeft: 8 + depth * 14 },
+              pressed && styles.pressed,
+            ]}
           >
-            <View style={styles.cardMeta}>{meta}</View>
-          </Pressable>
-          {working ? null : (
-            <View style={[styles.actions, !showActions && styles.concealed]}>
-              {iconAction(`Settle ${name}`, "Check", () => settle(item))}
-              {iconAction(`Snooze ${name}`, "AlarmClock", () =>
-                setSnoozeMenu((current) => (current === item.key ? null : item.key)),
-              )}
+            <View style={styles.rowIcon}>
+              <AgentIcon
+                item={item}
+                status={status}
+                colors={theme.colors}
+                dark={dark}
+                fill={fill}
+              />
             </View>
-          )}
+            <View style={styles.rowBody}>
+              <View style={styles.rowTop}>
+                <Text style={[styles.rowTitle, lit && styles.rowTitleLit]} numberOfLines={1}>
+                  {name}
+                </Text>
+                {section === "working" ? (
+                  <Elapsed since={workingSince(item)} style={timeStyle} />
+                ) : Number.isNaN(until) ? (
+                  <Text style={timeStyle}>{relativeAge(activityAt(item), now, true)}</Text>
+                ) : (
+                  <View style={styles.wake}>
+                    <Icon name="AlarmClock" size={12} color={lit ? muted : surfaces.faint} />
+                    <Text style={timeStyle}>{relativeAge(now, until, false)}</Text>
+                  </View>
+                )}
+              </View>
+              {meta.length > 0 ? <View style={styles.meta}>{meta}</View> : null}
+            </View>
+          </Pressable>
+          {touch && section !== "working" ? (
+            // Rows without an action keep its width, so the times line up.
+            <View style={styles.actionSlot}>{actions}</View>
+          ) : actions.length > 0 ? (
+            <View
+              style={[
+                styles.actionOverlay,
+                { backgroundColor: fill, boxShadow: `-6px 0 6px ${fill}` },
+                !revealed && styles.concealed,
+              ]}
+            >
+              {actions}
+            </View>
+          ) : null}
         </View>
-        {snoozeMenu === item.key ? (
+        {menu ? (
           <SnoozeMenu
             theme={theme}
             now={now}
@@ -495,204 +570,161 @@ function InboxSections({
     );
   };
 
-  const renderLine = ({ item, depth }: InboxRow, section: "snoozed" | "settled") => {
-    const name = title(item.entry);
-    const until = Date.parse(records[item.key]?.until ?? "");
-    const isHovered = hovered === item.key;
-    const action =
-      item.triage === null
-        ? null
-        : section === "snoozed"
-          ? iconAction(`Unsnooze ${name}`, "BellRing", () => restore(item))
-          : iconAction(`Undo settle ${name}`, "Undo2", () => restore(item));
-    // With a pointer, the hovered row's action covers its time (see lineActionOverlay).
-    const swapped = !alwaysShowActions && isHovered && action !== null;
+  const sectionIcons: Record<Section, [icon: string, color: string]> = {
+    attention: ["CircleAlert", statusColor(theme.colors, "permission")],
+    working: ["Contrast", statusColor(theme.colors, "running")],
+    snoozed: ["AlarmClock", muted],
+    settled: ["CircleCheck", muted],
+  };
+
+  /** A collapsible header; sticks to the top of its scroll view, so collapsing is always one tap away. */
+  const header = (key: Section) => {
+    const [icon, color] = sectionIcons[key];
+    const hoverKey = `header-${key}`;
     return (
-      <View
-        key={item.key}
-        onPointerEnter={() => setHovered(item.key)}
-        onPointerLeave={() => setHovered((current) => (current === item.key ? null : current))}
-        style={[
-          styles.line,
-          { paddingLeft: styles.lineInset + depth * 14 },
-          isHovered && styles.lineHovered,
-        ]}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Open agent ${name}`}
-          onPress={() => openAgent(item)}
-          style={({ pressed }) => [styles.linePress, pressed && styles.pressed]}
-        >
-          {/* A fixed-width leading glyph indents rows past their section header, as in a
-              sidebar: a check for agents the user settled, else Paseo's quiet idle dot. */}
-          <View style={styles.lineGlyph}>
-            {item.triage === "settled" ? (
-              <Icon name="Check" size={13} color={theme.colors.foregroundMuted} />
-            ) : (
-              <View style={styles.lineDot} />
-            )}
-          </View>
-          <Text style={[styles.lineTitle, isHovered && styles.lineTitleHovered]} numberOfLines={1}>
-            {name}
-            <Text style={styles.lineProject}>
-              {"   "}
-              {item.entry.project?.projectName ?? NO_PROJECT}
-            </Text>
-          </Text>
-          {multiHost && item.host ? (
-            <View style={styles.lineHost}>
-              <Icon name="Server" size={11} color={theme.colors.foregroundMuted} />
-              <Text style={styles.lineHostText} numberOfLines={1}>
-                {item.host.label}
-              </Text>
+      // On native, a sticky header is cloned with its style replaced, so the outer View only
+      // takes that replacement; the background and layout live inside.
+      <View key={hoverKey}>
+        <View style={styles.sectionHeader}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${isOpen(key) ? "Collapse" : "Expand"} ${SECTION_TITLES[key]}`}
+            aria-expanded={isOpen(key)}
+            onPress={() => toggle(key)}
+            {...hoverProps(hoverKey)}
+            {...dropPointerFocus}
+            style={[
+              styles.sectionPress,
+              hovered === hoverKey && { backgroundColor: surfaces.hover },
+            ]}
+          >
+            <View style={styles.sectionIcon}>
+              <Icon name={icon} size={14} color={color} />
             </View>
-          ) : null}
-          {section === "snoozed" && !Number.isNaN(until) ? (
-            <View style={[styles.snoozeTime, swapped && styles.concealed]}>
-              <Icon name="AlarmClock" size={13} color={theme.colors.accent} />
-              <Text style={[styles.snoozeText, styles.lineTime]}>
-                {relativeAge(now, until, false)}
-              </Text>
-            </View>
-          ) : (
-            <Text style={[styles.time, styles.lineTime, swapped && styles.concealed]}>
-              {relativeAge(activityAt(item), now, true)}
+            <Text style={styles.sectionTitle} numberOfLines={1}>
+              {SECTION_TITLES[key]}
             </Text>
-          )}
-        </Pressable>
-        {alwaysShowActions ? (
-          <View style={styles.lineActionSlot}>{action}</View>
-        ) : action ? (
-          <View style={[styles.lineActionOverlay, !isHovered && styles.concealed]}>{action}</View>
-        ) : null}
+            <Text style={styles.sectionCount}>{sections[key].length}</Text>
+            <Icon name={isOpen(key) ? "ChevronDown" : "ChevronRight"} size={14} color={muted} />
+          </Pressable>
+        </View>
       </View>
     );
   };
 
-  /** A collapsible header; sticks to the top of its scroll view, so collapsing is always one tap away. */
-  const header = (key: Section, label: string, count: number, column = false) => (
-    // On native, a sticky header is cloned with its style replaced, so the outer View only
-    // takes that replacement; the row layout lives on the Pressable inside.
-    <View key={`header-${key}`}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${isOpen(key) ? "Collapse" : "Expand"} ${label}`}
-        accessibilityState={{ expanded: isOpen(key) }}
-        onPress={() => toggle(key)}
-        style={column ? styles.columnHeader : styles.sectionHeader}
-      >
-        <Text style={column ? styles.columnTitle : styles.sectionTitle} numberOfLines={1}>
-          {label}
-        </Text>
-        <Text style={styles.sectionCount}>{count}</Text>
-        <Icon
-          name={isOpen(key) ? "ChevronDown" : "ChevronRight"}
-          size={14}
-          color={theme.colors.foregroundMuted}
-        />
-      </Pressable>
+  const loading = inbox.items === null;
+  const emptyTexts: Partial<Record<Section, string>> = {
+    attention: "Nothing needs attention",
+    ...(columns ? { settled: "Nothing settled yet" } : null),
+  };
+  /** A section's rows or, for one that is always listed, what it says when it has none. */
+  const rowsOf = (key: Section): ReactNode[] => {
+    const text = emptyTexts[key];
+    if (sections[key].length > 0) return sections[key].map((row) => renderRow(row, key));
+    return text && !loading
+      ? [
+          <Text key={`empty-${key}`} style={styles.empty}>
+            {text}
+          </Text>,
+        ]
+      : [];
+  };
+  const isListed = (key: Section) => key in emptyTexts || sections[key].length > 0;
+
+  /** One section as a column pane: its header always visible, its body scrolling on its own. */
+  const pane = (key: Section, bodyStyle: object = styles.paneFill) =>
+    isListed(key) ? (
+      <>
+        <View style={styles.paneHeader}>{header(key)}</View>
+        {isOpen(key) ? (
+          <ScrollView style={bodyStyle} contentContainerStyle={styles.content}>
+            {rowsOf(key)}
+          </ScrollView>
+        ) : null}
+      </>
+    ) : null;
+
+  // Flat children for one ScrollView, plus the indices of the headers, which React Native needs as
+  // direct children to make them sticky.
+  const stacked: { children: ReactNode[]; sticky: number[] } = { children: [], sticky: [] };
+  for (const key of SECTIONS) {
+    if (!isListed(key)) continue;
+    stacked.sticky.push(stacked.children.length);
+    stacked.children.push(header(key));
+    if (isOpen(key)) stacked.children.push(...rowsOf(key));
+    // The dashboard parks everything after Needs attention at the bottom of the screen.
+    const parks = key === "attention" && !sidebar;
+    stacked.children.push(
+      <View key={`end-${key}`} style={[styles.sectionEnd, parks && styles.spacer]} />,
+    );
+  }
+
+  const searchBox = (
+    <View
+      style={[
+        styles.searchBox,
+        sidebar ? styles.sidebarSearchBox : columns && styles.searchBoxWide,
+      ]}
+    >
+      <Icon name="Search" size={14} color={muted} />
+      <TextInput
+        style={styles.searchInput}
+        value={needle}
+        onChangeText={setNeedle}
+        placeholder="Search"
+        placeholderTextColor={muted}
+        autoCapitalize="none"
+        autoCorrect={false}
+        accessibilityLabel="Search agents by title, host, project or path"
+        {...(sidebar
+          ? {
+              autoFocus: true,
+              onBlur: () => setSearching(false),
+              onKeyPress: (event: { nativeEvent: { key: string } }) => {
+                if (event.nativeEvent.key !== "Escape") return;
+                setNeedle("");
+                setSearching(false);
+              },
+            }
+          : null)}
+      />
     </View>
   );
 
-  /**
-   * Flat children for a ScrollView plus the indices of its headers, which React Native needs as
-   * direct children to make them sticky. Collapsed sections keep their header only.
-   */
-  const stack = (
-    parts: Array<{ key: Section; rows: ReactNode[] } | ReactNode>,
-  ): { children: ReactNode[]; sticky: number[] } => {
-    const children: ReactNode[] = [];
-    const sticky: number[] = [];
-    for (const part of parts) {
-      if (part && typeof part === "object" && "rows" in part && "key" in part) {
-        const { key, rows } = part as { key: Section; rows: ReactNode[] };
-        if (rows.length === 0) continue;
-        sticky.push(children.length);
-        children.push(header(key, SECTION_TITLES[key], rows.length));
-        if (isOpen(key)) children.push(...rows);
-      } else if (part) {
-        children.push(part);
-      }
-    }
-    return { children, sticky };
-  };
-
-  const loading = inbox.items === null;
-  const attentionCards = sections.attention.map((row) => renderCard(row, false));
-  const workingCards = sections.working.map((row) => renderCard(row, true));
-  const snoozedRows = sections.snoozed.map((row) => renderLine(row, "snoozed"));
-  const settledRows = sections.settled.map((row) => renderLine(row, "settled"));
-  const empty = (text: string) =>
-    loading ? null : (
-      <Text key="empty" style={styles.empty}>
-        {text}
-      </Text>
-    );
-
-  /** One section as a column pane: its header always visible, its body scrolling on its own. */
-  const pane = (
-    key: Section,
-    rows: ReactNode[],
-    emptyText: string | null,
-    bodyStyle: object = styles.paneFill,
-  ) => (
+  const refreshAndSettings = (
     <>
-      {header(key, SECTION_TITLES[key], rows.length, true)}
-      {isOpen(key) ? (
-        <ScrollView style={bodyStyle} contentContainerStyle={styles.boardContent}>
-          {rows.length > 0 ? rows : emptyText ? empty(emptyText) : null}
-        </ScrollView>
-      ) : null}
+      {iconButton("Refresh agents", "RefreshCw", monitor.refetchAll, {
+        color: monitor.isFetching ? theme.colors.accent : muted,
+      })}
+      {iconButton("Open inbox settings", "Settings", onOpenSettings)}
     </>
   );
-
-  const stacked = stack([
-    ...attentionCards,
-    <View key="spacer" style={styles.spacer} />,
-    { key: "working", rows: workingCards },
-    { key: "snoozed", rows: snoozedRows },
-    { key: "settled", rows: settledRows },
-  ]);
+  const toolbar = sidebar ? (
+    <View style={styles.sidebarToolbar}>
+      {searching || needle ? (
+        searchBox
+      ) : (
+        <>
+          <Text style={styles.toolbarTitle} numberOfLines={1}>
+            Agent Inbox
+          </Text>
+          {iconButton("Search agents", "Search", () => setSearching(true))}
+        </>
+      )}
+      {refreshAndSettings}
+    </View>
+  ) : (
+    <View style={styles.toolbar}>
+      {searchBox}
+      {refreshAndSettings}
+    </View>
+  );
 
   return (
     <View style={styles.screen} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       <View style={[styles.container, { maxWidth: columns ? BOARD_MAX_WIDTH : COLUMN_MAX_WIDTH }]}>
-        <View style={styles.header}>
-          <View style={styles.searchBox}>
-            <Icon name="Search" size={15} color={theme.colors.foregroundMuted} />
-            <TextInput
-              style={styles.searchInput}
-              value={needle}
-              onChangeText={setNeedle}
-              placeholder="Search"
-              placeholderTextColor={theme.colors.foregroundMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              accessibilityLabel="Search agents by title, host, project or path"
-            />
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Refresh agents"
-            onPress={monitor.refetchAll}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-          >
-            <Icon
-              name="RefreshCw"
-              size={15}
-              color={monitor.isFetching ? theme.colors.accent : theme.colors.foregroundMuted}
-            />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open inbox settings"
-            onPress={onOpenSettings}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-          >
-            <Icon name="Settings" size={15} color={theme.colors.foregroundMuted} />
-          </Pressable>
-        </View>
+        {toolbar}
+        {sidebar && snoozeMenu ? <CloseOnEscape onClose={() => setSnoozeMenu(null)} /> : null}
         {monitor.failedHosts.length > 0 ? (
           <Text style={styles.error}>{monitor.failedHosts.join(", ")} unreachable</Text>
         ) : null}
@@ -701,22 +733,31 @@ function InboxSections({
         {columns ? (
           <View style={styles.board}>
             {/* Left: what needs you on top, Working parked at the bottom. A finished turn
-                moves a card up from Working into Needs attention. */}
+                moves an agent up from Working into Needs attention. */}
             <View style={styles.boardColumn}>
-              {pane("attention", attentionCards, "Nothing needs attention")}
+              {pane("attention")}
               {isOpen("attention") ? null : <View style={styles.columnSpacer} />}
-              {workingCards.length > 0
-                ? pane("working", workingCards, null, styles.paneBottom)
-                : null}
+              {pane("working", styles.paneBottom)}
             </View>
             {/* Right: Snoozed sized to its few rows, Settled filling the rest. */}
             <View style={styles.boardColumn}>
-              {snoozedRows.length > 0 ? pane("snoozed", snoozedRows, null, styles.paneShort) : null}
-              {pane("settled", settledRows, "Nothing settled yet")}
+              {pane("snoozed", styles.paneShort)}
+              {pane("settled")}
             </View>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={styles.content} stickyHeaderIndices={stacked.sticky}>
+          <ScrollView
+            ref={scroller}
+            contentContainerStyle={styles.content}
+            stickyHeaderIndices={stacked.sticky}
+            scrollEventThrottle={32}
+            onScroll={(event) => {
+              viewport.current.top = event.nativeEvent.contentOffset.y;
+            }}
+            onLayout={(event) => {
+              viewport.current.height = event.nativeEvent.layout.height;
+            }}
+          >
             {stacked.children}
           </ScrollView>
         )}

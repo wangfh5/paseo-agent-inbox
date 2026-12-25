@@ -1,4 +1,4 @@
-Paseo's own sidebar is a sidebar for **workspaces**, not for agents (also called sessions or threads: one agent is one chat). Agent inbox adds what is missing: an **agent-first dashboard**, where each row is an agent, whichever workspace or host it runs in.
+Paseo's own sidebar is a sidebar for **workspaces**, not for agents (also called sessions or threads: one agent is one chat). Agent Inbox adds what is missing: an **agent-first dashboard**, where each row is an agent, whichever workspace or host it runs in.
 
 The design is deliberately minimal. Borrowing from the sidebar of [T3 Code](https://github.com/pingdotgg/t3code), it works like an inbox, with every agent in one of four sections:
 
@@ -9,9 +9,11 @@ The design is deliberately minimal. Borrowing from the sidebar of [T3 Code](http
 
 The goal is to get things done: handle what needs you, then **Settle** it, or **Snooze** it for later.
 
-The plugin adds an **Agent inbox** screen and a sidebar row whose badge counts the agents that need attention. Clicking an agent opens its normal Paseo chat, where you reply and approve permissions as usual.
+The plugin adds an **Agent Inbox** screen and a sidebar row whose badge counts the agents that need attention. Clicking an agent opens its normal Paseo chat, where you reply and approve permissions as usual.
 
 Reading a chat does not settle it, so nothing slips out of the queue just because you opened it. On wide screens the sections form two columns, attention above Working on the left and Snoozed above Settled on the right; on narrow screens and phones they stack in one column. Search matches title, host, project, path and model.
+
+The inbox can also take the place of Paseo's workspace list. Pick **Agent Inbox** in Settings > Sidebar > Sidebar view, or run **Toggle Agent Inbox sidebar** from the Command Center. It has the same sections, search, Settle, Snooze and settings as the screen, and marks the agent you have open. To switch back, pick another view in Settings > Sidebar, or run the same command, which Paseo offers only on pages of the host the plugin is installed on. It is off until you pick it.
 
 Subagents are hidden by default, from the list, the counts and the badge alike. An agent counts as a subagent when its own Paseo metadata names a parent, so children of an offline, archived or remote parent stay hidden too, and a detached agent shows up again as top level. Titles are never used to guess. Agents whose workspace was archived are left out, as in Paseo's own sidebar. A **Show subagents** setting lists them nested under their parents.
 
@@ -23,4 +25,4 @@ Subagents are hidden by default, from the list, the counts and the badge alike. 
 
 The plugin reads agent and workspace lists through your existing host connections and never changes your agents: it does not rename, archive, stop, prompt or mark anything read. Settle and Snooze are kept in a settings document on the host where the plugin is installed, shared by every client of that host. Install it on one host that your clients connect to; each additional installation keeps its own separate Settle and Snooze state. A host that is offline or fails to load is reported and skipped, and its agents' Settle and Snooze state is kept; a record that no client has seen for 30 days is removed. Each host's list is read up to 2,000 agents, newest first; beyond that the badge shows a lower bound such as "5+".
 
-Requires Paseo 0.14 or later. Forked from Agent monitor by omercnet.
+Requires Paseo 0.14 or later; the sidebar view requires 0.21 or later. Forked from Agent monitor by omercnet.
