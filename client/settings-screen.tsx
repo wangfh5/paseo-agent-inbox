@@ -2,28 +2,38 @@ import { type PluginSurfaceProps, useSettings } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
   SettingsCard,
-  SettingsInput,
-  type SettingsInputHandle,
   SettingsSection,
+  SettingsSelect,
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
-import { useRef } from "react";
-import { Text } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import {
   type InboxSettings,
   inboxSettings,
+  type LabelMode,
   labelChoices,
   labelKey,
+  labelModeOf,
   toggleLabel,
 } from "../shared/inbox-settings";
 import { triageSettings } from "../shared/triage-settings";
 import { useAllHostsMonitor } from "./monitor-data";
 
+const LABEL_MODE_OPTIONS: readonly { label: string; value: LabelMode }[] = [
+  { label: "All", value: "all" },
+  { label: "Only selected labels", value: "only" },
+  { label: "All except selected labels", value: "hide" },
+];
+
+const styles = {
+  labels: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 16 },
+  label: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+} as const;
+
 export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
   const prefs = useSettings(inboxSettings);
   const triage = useSettings(triageSettings);
   const { labelsInUse } = useAllHostsMonitor();
-  const newLabel = useRef<SettingsInputHandle>(null);
   const muted = { color: theme.colors.foregroundMuted };
   const danger = { color: theme.colors.statusDanger };
 
@@ -46,15 +56,21 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
   const save = (patch: Partial<InboxSettings>) =>
     void prefs.save({ ...prefs.values, ...patch }, prefs.revision);
   const recordCount = triage.status === "ready" ? Object.keys(triage.values.records).length : 0;
-  const hidden = prefs.values.hiddenLabels;
-  const hiddenKeys = new Set(hidden.map(labelKey));
-  const addLabel = () => {
-    const names = (newLabel.current?.getText() ?? "").split(",");
-    let next = hidden;
-    for (const name of names) if (labelKey(name)) next = toggleLabel(next, name, true);
-    newLabel.current?.replaceText("");
-    if (next !== hidden) save({ hiddenLabels: next });
-  };
+  const mode = labelModeOf(prefs.values);
+  const pickedKey = mode === "only" ? "onlyLabels" : "hiddenLabels";
+  const picked = prefs.values[pickedKey];
+  const pickedKeys = new Set(picked.map(labelKey));
+  const labels = mode === "all" ? [] : labelChoices(labelsInUse, picked);
+  const modeHint =
+    mode === "all"
+      ? "Agents from every workspace are listed"
+      : labels.length === 0
+        ? "No workspace has a label yet, so all agents are listed"
+        : picked.length === 0
+          ? "Select labels below. Until then, all agents are listed"
+          : mode === "only"
+            ? "Agents in other workspaces are not listed or counted"
+            : "Agents in workspaces with a selected label are not listed or counted";
 
   return (
     <>
@@ -84,32 +100,52 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
         {prefs.saveError ? <Text style={danger}>{prefs.saveError}</Text> : null}
       </SettingsSection>
-      <SettingsSection title="Hidden workspace labels">
+      <SettingsSection title="Workspaces">
         <SettingsCard>
-          {labelChoices(labelsInUse, hidden).map((name) => (
-            <SettingsSwitch
-              key={labelKey(name)}
-              label={`Hide “${name}”`}
-              hint="Its workspaces' agents and their subagents leave the list, counts and badge"
-              value={hiddenKeys.has(labelKey(name))}
-              disabled={prefs.saving}
-              onValueChange={(hide) => save({ hiddenLabels: toggleLabel(hidden, name, hide) })}
-            />
-          ))}
-          <SettingsInput
-            ref={newLabel}
-            label="Hide another label"
-            hint="Label names, comma-separated; case-insensitive"
-            placeholder="bot"
+          <SettingsSelect
+            label="Show agents from"
+            hint={modeHint}
+            value={mode}
+            options={LABEL_MODE_OPTIONS}
             disabled={prefs.saving}
-            onChangeText={() => {}}
+            onValueChange={(labelMode) => save({ labelMode })}
           />
-          <SettingsAction
-            label="Add to hidden labels"
-            actionLabel="Hide"
-            disabled={prefs.saving}
-            onPress={addLabel}
-          />
+          {labels.length > 0 ? (
+            <View style={styles.labels}>
+              {labels.map((name) => {
+                const on = pickedKeys.has(labelKey(name));
+                return (
+                  <Pressable
+                    key={labelKey(name)}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={name}
+                    accessibilityState={{ checked: on, disabled: prefs.saving }}
+                    aria-checked={on}
+                    disabled={prefs.saving}
+                    onPress={() =>
+                      save({ labelMode: mode, [pickedKey]: toggleLabel(picked, name, !on) })
+                    }
+                    style={[
+                      styles.label,
+                      {
+                        borderColor: on ? theme.colors.accent : theme.colors.border,
+                        backgroundColor: on ? theme.colors.accent : "transparent",
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: on ? theme.colors.accentForeground : theme.colors.foreground,
+                        fontSize: 13,
+                      }}
+                    >
+                      {name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title="Settle and snooze">

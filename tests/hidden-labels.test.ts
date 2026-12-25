@@ -2,7 +2,14 @@ import { describe, expect, test } from "vitest";
 import { attentionSummary, deriveInbox, type InboxItem } from "../client/inbox";
 import type { AgentEntry } from "../client/monitor";
 import { mergeHostAgents } from "../client/monitor-data";
-import { DEFAULT_SETTINGS, labelChoices, toggleLabel } from "../shared/inbox-settings";
+import {
+  DEFAULT_SETTINGS,
+  inboxSettingsSchema,
+  labelChoices,
+  labelFilterOf,
+  labelModeOf,
+  toggleLabel,
+} from "../shared/inbox-settings";
 import { ALPHA, BETA, childOf, entry, finished } from "./fixtures";
 
 const NOW = Date.parse("2026-11-03T10:00:00.000Z");
@@ -51,7 +58,16 @@ const { entries, labelsInUse } = merged([
 ]);
 
 function derive(hiddenLabels: string[], showSubagents = true): InboxItem[] {
-  return deriveInbox(entries, {}, { showSubagents, now: NOW, baselineAt: NOW, hiddenLabels });
+  return deriveInbox(
+    entries,
+    {},
+    {
+      showSubagents,
+      now: NOW,
+      baselineAt: NOW,
+      labelFilter: { mode: "hide", labels: hiddenLabels },
+    },
+  );
 }
 
 const ids = (items: readonly InboxItem[]) => items.map((item) => item.entry.agent.id).sort();
@@ -92,7 +108,58 @@ describe("hidden workspace labels", () => {
   });
 });
 
-describe("hidden label settings helpers", () => {
+describe("only selected workspace labels", () => {
+  const only = (labels: string[], from = entries) =>
+    ids(
+      deriveInbox(
+        from,
+        {},
+        {
+          showSubagents: true,
+          now: NOW,
+          baselineAt: NOW,
+          labelFilter: { mode: "only", labels },
+        },
+      ),
+    );
+
+  test("keeps labelled workspaces and their agents' descendants, on every host", () => {
+    // `far` runs in the `work` workspace but belongs to a bot agent.
+    expect(only([" BOT "])).toEqual(["beta-bot", "far", "main", "side", "worker"]);
+    expect(only(["work"])).toEqual(["dev", "far"]);
+    expect(only(["bot", "work"])).toHaveLength(6);
+    expect(only(["unused"])).toEqual([]);
+  });
+
+  test("agents without a workspace are left out; agents whose labels are unknown stay", () => {
+    const data = {
+      entries: [entry({ id: "loose", workspaceId: undefined }), entry({ id: "unknown" })],
+      truncated: false,
+    };
+    const { entries: unlabelled } = mergeHostAgents([{ host: ALPHA, data }]);
+    expect(only(["bot"], unlabelled)).toEqual(["unknown"]);
+  });
+});
+
+describe("label settings helpers", () => {
+  test("labels hidden before modes existed stay hidden; a new install lists everything", () => {
+    expect(labelModeOf(DEFAULT_SETTINGS)).toBe("all");
+    expect(labelFilterOf(DEFAULT_SETTINGS)).toBeNull();
+    const old = inboxSettingsSchema.parse({ hiddenLabels: ["bot"] });
+    expect(labelModeOf(old)).toBe("hide");
+    expect(labelFilterOf(old)).toEqual({ mode: "hide", labels: ["bot"] });
+  });
+
+  test("each mode uses its own picks, and nothing is filtered until one is made", () => {
+    const picks = { hiddenLabels: ["bot"], onlyLabels: ["work"] };
+    expect(labelFilterOf({ ...picks, labelMode: "only" })).toEqual({
+      mode: "only",
+      labels: ["work"],
+    });
+    expect(labelFilterOf({ ...picks, labelMode: "all" })).toBeNull();
+    expect(labelFilterOf({ labelMode: "only", hiddenLabels: ["bot"], onlyLabels: [] })).toBeNull();
+  });
+
   test("choices merge labels in use with saved ones, case-insensitively", () => {
     expect(labelChoices(["Bot", "work"], ["bot", "old"])).toEqual(["Bot", "work", "old"]);
   });
