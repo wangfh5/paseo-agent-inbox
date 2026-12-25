@@ -16,17 +16,25 @@ export type HostScope = {
 export type ScopedAgentEntry = AgentEntry & {
   hostScope?: HostScope;
   workspaceLabels?: readonly string[];
+  workspaceName?: string;
   /** Set by `surfaceSubagentRequests`: epoch ms of a hidden subagent's request for approval. */
   subagentRequestAt?: number;
 };
 
+export type WorkspaceInfo = { name: string; labels: readonly string[] };
+
 export function withHostScope(
   entry: AgentEntry,
   host: HostScope,
-  workspaceLabels?: readonly string[],
+  workspace?: WorkspaceInfo,
 ): ScopedAgentEntry {
-  return workspaceLabels
-    ? { ...entry, hostScope: host, workspaceLabels }
+  return workspace
+    ? {
+        ...entry,
+        hostScope: host,
+        workspaceLabels: workspace.labels,
+        workspaceName: workspace.name,
+      }
     : { ...entry, hostScope: host };
 }
 
@@ -88,7 +96,7 @@ export function age(since: number, now: number): string {
   return `${Math.round(hours / 24)}d`;
 }
 
-/** Since Paseo 0.22 an agent's workspace can belong to no project; Paseo's sidebar calls it this. */
+/** What Paseo's sidebar calls an agent without a project (0.22+). Searchable, but not shown. */
 export const NO_PROJECT = "No project";
 
 const DEFAULT_BRANCHES = new Set(["main", "master"]);
@@ -100,11 +108,15 @@ function nameKey(name: string): string {
 
 /**
  * Where an agent runs: "project / workspace", and its branch. The workspace and the branch are
- * left out when they are a default branch or repeat a name already shown.
+ * left out when they are a default branch or repeat a name already shown. Without a project, the
+ * icon says so and only the workspace is named.
  */
-export function placeOf(entry: AgentEntry): { place: string; branch: string | null } {
+export function placeOf(entry: AgentEntry): { place: string | null; branch: string | null } {
   const { project } = entry;
-  if (!project) return { place: NO_PROJECT, branch: null };
+  if (!project) {
+    const name = (entry as ScopedAgentEntry).workspaceName?.trim();
+    return { place: name && nameKey(name) !== nameKey(title(entry)) ? name : null, branch: null };
+  }
   const shown = [project.projectName];
   const adds = (name: string | null | undefined): name is string =>
     Boolean(name) &&
@@ -131,7 +143,7 @@ export function matches(entry: AgentEntry, needle: string): boolean {
     entry.agent.model ?? "",
     entry.agent.cwd,
     entry.project?.projectName ?? NO_PROJECT,
-    entry.project?.workspaceName ?? "",
+    entry.project?.workspaceName ?? (entry as ScopedAgentEntry).workspaceName ?? "",
   ]
     .join(" ")
     .toLowerCase()

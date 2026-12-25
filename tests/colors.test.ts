@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { identityColor, isDark, mix, surfacesOf } from "../client/colors";
+import { assignHostHues, hostColor, isDark, mix, surfacesOf } from "../client/colors";
 
 type Colors = Parameters<typeof surfacesOf>[0];
 const light = {
@@ -36,9 +36,21 @@ describe("colors", () => {
     expect(mix("rgb(0,0,0)", "#ffffff", 0.5)).toBe("rgb(0,0,0)");
   });
 
-  test("gives a host one stable color per theme", () => {
+  test("gives hosts different colors while there are unused ones", () => {
+    for (let run = 0; run < 50; run += 1) {
+      const ids = ["a", "b", "c", "d"].map((name) => `srv-${run}-${name}`);
+      const hues = assignHostHues(ids);
+      for (const theme of [true, false])
+        expect(new Set(ids.map((id) => hostColor(id, hues, theme))).size).toBe(4);
+      expect(assignHostHues([...ids].reverse())).toEqual(hues);
+      // A fifth host has to repeat one, and nothing is left without a color.
+      expect(assignHostHues([...ids, "srv-z"]).size).toBe(5);
+    }
+  });
+
+  test("a host has its own shade per theme", () => {
     expect(isDark(dark)).toBe(true);
-    expect(identityColor("srv-a", true)).toBe(identityColor("srv-a", true));
-    expect(identityColor("srv-a", true)).not.toBe(identityColor("srv-a", false));
+    const hues = assignHostHues(["srv-a"]);
+    expect(hostColor("srv-a", hues, true)).not.toBe(hostColor("srv-a", hues, false));
   });
 });
