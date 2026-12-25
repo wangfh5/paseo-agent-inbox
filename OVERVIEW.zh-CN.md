@@ -19,7 +19,7 @@ Paseo 自带的侧栏是 **workspace** 的侧栏，不是 agent 的侧栏（agen
 
 默认隐藏子 agent，列表、计数和徽标都不包含它们。判断依据是 agent 自身 Paseo 元数据中记录的父 agent，因此父 agent 离线、已存档或在其他主机上时，子 agent 同样会被隐藏；被 detach 的 agent 会重新显示为顶层 agent。不会根据标题猜测。所属 workspace 已存档的 agent 不会显示，这与 Paseo 自身侧栏一致。打开 **Show subagents** 设置后，子 agent 会缩进显示在父 agent 下方。
 
-如果 agent 这一轮已经结束，但它的子 agent 或后台命令还在运行，就还不算完成：它会留在 Working，用静止的虚线圆环标出，不计入徽标。等到没有需要等待的工作时，结果才会进入 Needs attention，除非你已经 Settle 或 Snooze 过它。如果等待期间有隐藏的子 agent 需要你审批，正在等待的 agent 会移到 Needs attention，并显示 **Subagent needs approval**。Paseo 0.16 到 0.20 的主机只报告后台命令，不报告子 agent；更早的版本两者都不报告。主机没有报告的等待，会算作已完成。
+如果 agent 这一轮已经结束，但它的子 agent 或后台命令还在运行，就还不算完成：它会留在 Working，用静止的虚线圆环标出，不计入徽标。等到没有需要等待的工作时，结果才会进入 Needs attention，除非你已经 Settle 或 Snooze 过它。如果有隐藏的子 agent 需要你审批，它的顶层 agent 即使还在运行，也会移到 Needs attention，并显示 **Subagent needs approval**。Paseo 0.16 到 0.20 的主机只报告后台命令，不报告子 agent；更早的版本两者都不报告。主机没有报告的等待，会算作已完成。
 
 设置里的 **Show agents from** 可以按 workspace 标签筛选收件箱，有三种模式：**All**（全部）、**Only selected labels**（只看选中的标签）和 **All except selected labels**（排除选中的标签）。各主机上正在使用的标签会自动列出，直接点选；其他标签也可以自己添加。子 agent 跟随父 agent，所有主机上的列表、计数和徽标保持一致。例如排除 `bot`，bot 的 workspace 就不会出现；或者只看 `work`。默认显示全部。
 
