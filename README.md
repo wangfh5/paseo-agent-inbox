@@ -1,6 +1,10 @@
 # Agent Inbox
 
-Paseo's own sidebar is a sidebar for **workspaces**, not for agents (also called sessions or threads: one agent is one chat). Agent Inbox adds what is missing: an **agent-first dashboard** for [Paseo](https://github.com/getpaseo/paseo), where each row is an agent, whichever workspace or host it runs in.
+Paseo's own sidebar is a sidebar for **workspaces**, not for agents (also called sessions or threads: one agent is one chat). Agent Inbox adds what is missing: an **agent-first inbox** for [Paseo](https://github.com/getpaseo/paseo), where each row is an agent, whichever workspace or host it runs in.
+
+![Paseo's sidebar shows one row for the Checkout workspace; Agent Inbox shows one row for each of the three agents working in it: one finished, one waiting for approval, one running](docs/images/hero.png)
+
+Use it as a **dashboard** on its own page, or let it [take the place of Paseo's sidebar](#use-it-as-the-sidebar). Both have the same list and the same actions, and what you settle in one is settled in the other.
 
 The design is deliberately minimal. Borrowing from the sidebar of [T3 Code](https://github.com/pingdotgg/t3code), it works like an inbox, with every agent in one of four sections:
 
@@ -13,9 +17,9 @@ The goal is to get things done: handle what needs you, then **Settle** it, or **
 
 Forked from [omercnet's Agent Monitor](https://github.com/omercnet/paseo-plugins/tree/main/agent-monitor) (4.4.1, commit `eaa702b`). MIT, original copyright retained in `LICENSE`.
 
-![Agent Inbox on a wide screen: Needs attention on the left, Snoozed and Settled on the right](docs/images/inbox-desktop.png)
-
 ## What it does
+
+![The sections with their status marks: green for finished, orange for an approval, red for an error, a blue ring for running, a dashed ring for waiting, an alarm clock for snoozed, none for settled](docs/images/marks.png)
 
 - **All hosts, one list.** Every online host is listed and merged. Each agent is identified by `serverId/agentId`, so the same title or id on two hosts never collides. A host that fails or goes offline is reported and skipped; the other hosts keep working.
 - **Subagents hidden by default.** An agent is a subagent when its own metadata names a parent (`parentAgentId` on 0.15, the `paseo.parent-agent-id` / `paseo.parent-server-id` labels on 0.14). That holds for nested, cross-workspace and cross-host children, and for children whose parent is offline or archived. Detaching removes those labels, so a detached agent shows up as top level. Agents without parent metadata are always shown; titles are never used. The list, chips, search, sidebar badge and popover all derive from the same item set.
@@ -28,15 +32,21 @@ Forked from [omercnet's Agent Monitor](https://github.com/omercnet/paseo-plugins
 
 ## Use it as the sidebar
 
-The inbox can also replace Paseo's workspace list: pick **Agent Inbox** in Settings > Sidebar > Sidebar view, or run **Toggle Agent Inbox sidebar** from the Command Center. It is the same inbox (sections, search, Settle, Snooze, settings and records), in the stacked layout on the sidebar's background, with the open agent's row marked. It is never switched on for you.
+![The same agents in the dashboard on the left and in the sidebar on the right](docs/images/two-ways.png)
 
-![The inbox as Paseo's sidebar, next to an open agent](docs/images/sidebar-view.png)
+The inbox can also replace Paseo's workspace list: pick **Agent Inbox** in Settings > Sidebar > Sidebar view, or run **Toggle Agent Inbox sidebar** from the Command Center. It is the same inbox (sections, search, Settle, Snooze, settings and records), in the stacked layout on the sidebar's background, with the open agent's row marked. It is never switched on for you.
 
 - The search field opens from the magnifier and stays open while it has text. Refresh and settings sit next to it.
 - To switch back, pick another view in Settings > Sidebar, or run the same command. Paseo offers the command only on pages of the host the plugin is installed on, so use Settings from another host's agent.
 - It needs Paseo 0.21, the first version with the API to switch views. On older versions the dashboard works as before and the view is not offered.
 
+On phones both views stack the sections, and Settle and Snooze are always visible:
+
+<img src="docs/images/phone.png" width="640" alt="The dashboard and the sidebar view on a phone">
+
 ## Settle and Snooze
+
+![An agent's Settle and Snooze buttons, with the Snooze menu open](docs/images/triage.png)
 
 Both are the inbox's own records. They never change the agent, its unread state or its native attention flag.
 

@@ -1,4 +1,6 @@
-Paseo's own sidebar is a sidebar for **workspaces**, not for agents (also called sessions or threads: one agent is one chat). Agent Inbox adds what is missing: an **agent-first dashboard**, where each row is an agent, whichever workspace or host it runs in.
+Paseo's own sidebar is a sidebar for **workspaces**, not for agents (also called sessions or threads: one agent is one chat). Agent Inbox adds what is missing: an **agent-first inbox**, where each row is an agent, whichever workspace or host it runs in.
+
+Use it as a **dashboard** on its own page, or let it take the place of Paseo's sidebar. Both have the same list and the same actions, and what you settle in one is settled in the other.
 
 The design is deliberately minimal. Borrowing from the sidebar of [T3 Code](https://github.com/pingdotgg/t3code), it works like an inbox, with every agent in one of four sections:
 

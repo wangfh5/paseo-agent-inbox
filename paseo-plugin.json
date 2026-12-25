@@ -1,19 +1,20 @@
 {
   "id": "agent-inbox",
   "name": "Agent Inbox",
-  "description": "Paseo's sidebar lists workspaces; this inbox lists agents. See what needs you across all hosts, then Settle or Snooze it.",
+  "description": "Paseo's sidebar lists workspaces; this inbox lists agents, as a dashboard or as your sidebar. See what needs you across all hosts, then Settle or Snooze it.",
   "translations": {
     "zh-CN": {
       "name": "Agent 收件箱",
-      "description": "Paseo 侧栏列的是 workspace，这个收件箱列的是 agent：汇总所有主机上需要你处理的 agent，处理完就 Settle，想晚点再看就 Snooze。"
+      "description": "Paseo 侧栏列的是 workspace，这个收件箱列的是 agent，可以当面板用，也可以直接换掉侧栏。汇总所有主机上需要你处理的 agent，处理完就 Settle，想晚点再看就 Snooze。"
     }
   },
   "icon": "icon.png",
   "media": [
-    "docs/images/inbox-desktop.png",
-    "docs/images/snooze-menu.png",
-    "docs/images/custom-snooze.png",
-    "docs/images/inbox-mobile.png"
+    "docs/images/hero.png",
+    "docs/images/two-ways.png",
+    "docs/images/marks.png",
+    "docs/images/triage.png",
+    "docs/images/phone.png"
   ],
   "requirements": {
     "paseo": ">=0.14.0"

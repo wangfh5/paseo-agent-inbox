@@ -1,4 +1,6 @@
-Paseo 自带的侧栏是 **workspace** 的侧栏，不是 agent 的侧栏（agent 也叫 session 或 thread，一个 agent 就是一个聊天）。Agent 收件箱补上了这一块：一个**以 agent 为中心的面板**，每一行就是一个 agent，不管它在哪个 workspace、哪台主机上运行。
+Paseo 自带的侧栏是 **workspace** 的侧栏，不是 agent 的侧栏（agent 也叫 session 或 thread，一个 agent 就是一个聊天）。Agent 收件箱补上了这一块：**以 agent 为中心**，每一行就是一个 agent，不管它在哪个 workspace、哪台主机上运行。
+
+它可以当独立**面板**用，也可以直接换掉 Paseo 的侧栏。两边的列表和操作完全一样，在一边 Settle 了，另一边也同步。
 
 设计上刻意保持极简。它借鉴了 [T3 Code](https://github.com/pingdotgg/t3code) 的侧栏，做成收件箱的形式，每个 agent 都在四个区块之一：
 
