@@ -1,6 +1,11 @@
 import { type SettingsState, useSettings } from "@getpaseo/plugin/client";
 import { useEffect, useMemo, useState } from "react";
-import { DEFAULT_SETTINGS, type InboxSettings, inboxSettings } from "../shared/inbox-settings";
+import {
+  DEFAULT_SETTINGS,
+  type InboxSettings,
+  inboxSettings,
+  labelFilterOf,
+} from "../shared/inbox-settings";
 import type { TriageRecords } from "../shared/triage-settings";
 import { attentionSummary, deriveInbox, type InboxItem } from "./inbox";
 import { type AgentEntry, agentKey, hostOf } from "./monitor";
@@ -43,7 +48,7 @@ export type Inbox = {
   settings: InboxSettings | null;
   triage: TriageStore;
   /**
-   * Every listed agent the inbox shows (top level unless subagents are on, after the label rules);
+   * Every listed agent the inbox shows (top level unless subagents are on, after the label filter);
    * null while loading.
    */
   items: InboxItem[] | null;
@@ -75,8 +80,7 @@ export function useInbox(clockIntervalMs: number): Inbox {
             muteAutomatedCompletions: settings.muteAutomatedCompletions,
             now,
             baselineAt: triage.baselineAt,
-            hiddenLabels: settings.hiddenLabels,
-            onlyLabels: settings.onlyLabels,
+            labelFilter: labelFilterOf(settings),
           }),
     [loading, monitor.entries, now, settings, triage.baselineAt, triage.records],
   );

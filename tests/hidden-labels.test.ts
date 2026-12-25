@@ -4,9 +4,10 @@ import type { AgentEntry } from "../client/monitor";
 import { mergeHostAgents } from "../client/monitor-data";
 import {
   DEFAULT_SETTINGS,
+  inboxSettingsSchema,
   labelChoices,
-  labelRule,
-  setLabelRule,
+  labelFilterOf,
+  labelModeOf,
   toggleLabel,
 } from "../shared/inbox-settings";
 import { ALPHA, BETA, childOf, entry, finished } from "./fixtures";
@@ -57,7 +58,16 @@ const { entries, labelsInUse } = merged([
 ]);
 
 function derive(hiddenLabels: string[], showSubagents = true): InboxItem[] {
-  return deriveInbox(entries, {}, { showSubagents, now: NOW, baselineAt: NOW, hiddenLabels });
+  return deriveInbox(
+    entries,
+    {},
+    {
+      showSubagents,
+      now: NOW,
+      baselineAt: NOW,
+      labelFilter: { mode: "hide", labels: hiddenLabels },
+    },
+  );
 }
 
 const ids = (items: readonly InboxItem[]) => items.map((item) => item.entry.agent.id).sort();
@@ -98,20 +108,20 @@ describe("hidden workspace labels", () => {
   });
 });
 
-describe("only workspace labels", () => {
-  const only = (onlyLabels: string[], hiddenLabels: string[] = [], from = entries) =>
+describe("only selected workspace labels", () => {
+  const only = (labels: string[], from = entries) =>
     ids(
       deriveInbox(
         from,
         {},
-        { showSubagents: true, now: NOW, baselineAt: NOW, hiddenLabels, onlyLabels },
+        {
+          showSubagents: true,
+          now: NOW,
+          baselineAt: NOW,
+          labelFilter: { mode: "only", labels },
+        },
       ),
     );
-
-  test("default is an empty list, which changes nothing", () => {
-    expect(DEFAULT_SETTINGS.onlyLabels).toEqual([]);
-    expect(only([])).toHaveLength(6);
-  });
 
   test("keeps labelled workspaces and their agents' descendants, on every host", () => {
     // `far` runs in the `work` workspace but belongs to a bot agent.
@@ -121,37 +131,33 @@ describe("only workspace labels", () => {
     expect(only(["unused"])).toEqual([]);
   });
 
-  test("hidden labels win", () => {
-    expect(only(["work"], ["bot"])).toEqual(["dev"]);
-    expect(only(["bot"], ["bot"])).toEqual([]);
-  });
-
   test("agents without a workspace are left out; agents whose labels are unknown stay", () => {
     const data = {
       entries: [entry({ id: "loose", workspaceId: undefined }), entry({ id: "unknown" })],
       truncated: false,
     };
     const { entries: unlabelled } = mergeHostAgents([{ host: ALPHA, data }]);
-    expect(only(["bot"], [], unlabelled)).toEqual(["unknown"]);
+    expect(only(["bot"], unlabelled)).toEqual(["unknown"]);
   });
 });
 
 describe("label settings helpers", () => {
-  test("a label has one rule at a time, matched case-insensitively", () => {
-    const start = { hiddenLabels: ["bot"], onlyLabels: ["work"] };
-    expect(["Bot", "WORK", "x"].map((name) => labelRule(start, name))).toEqual([
-      "hide",
-      "only",
-      "default",
-    ]);
-    expect(setLabelRule(start, "Bot", "only")).toEqual({
-      hiddenLabels: [],
-      onlyLabels: ["work", "Bot"],
+  test("labels hidden before modes existed stay hidden; a new install lists everything", () => {
+    expect(labelModeOf(DEFAULT_SETTINGS)).toBe("all");
+    expect(labelFilterOf(DEFAULT_SETTINGS)).toBeNull();
+    const old = inboxSettingsSchema.parse({ hiddenLabels: ["bot"] });
+    expect(labelModeOf(old)).toBe("hide");
+    expect(labelFilterOf(old)).toEqual({ mode: "hide", labels: ["bot"] });
+  });
+
+  test("each mode uses its own picks, and nothing is filtered until one is made", () => {
+    const picks = { hiddenLabels: ["bot"], onlyLabels: ["work"] };
+    expect(labelFilterOf({ ...picks, labelMode: "only" })).toEqual({
+      mode: "only",
+      labels: ["work"],
     });
-    expect(setLabelRule(start, "Work", "default")).toEqual({
-      hiddenLabels: ["bot"],
-      onlyLabels: [],
-    });
+    expect(labelFilterOf({ ...picks, labelMode: "all" })).toBeNull();
+    expect(labelFilterOf({ labelMode: "only", hiddenLabels: ["bot"], onlyLabels: [] })).toBeNull();
   });
 
   test("choices merge labels in use with saved ones, case-insensitively", () => {

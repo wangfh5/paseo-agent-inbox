@@ -1,13 +1,18 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
+export const LABEL_MODES = ["all", "only", "hide"] as const;
+export type LabelMode = (typeof LABEL_MODES)[number];
+
 export type InboxSettings = {
   showSubagents: boolean;
   muteAutomatedCompletions: boolean;
   showPlacement: boolean;
-  /** Workspace label names whose agents the inbox leaves out entirely. */
+  /** Which workspaces to list; unset until the user picks one, see `labelModeOf`. */
+  labelMode?: LabelMode | undefined;
+  /** The labels picked for the "hide" mode. */
   hiddenLabels: string[];
-  /** When not empty, the inbox lists only agents of workspaces with one of these labels. */
+  /** The labels picked for the "only" mode; each mode keeps its own picks. */
   onlyLabels: string[];
 };
 
@@ -24,6 +29,7 @@ export const inboxSettingsSchema = z.object({
   showSubagents: z.boolean().default(DEFAULT_SETTINGS.showSubagents),
   muteAutomatedCompletions: z.boolean().default(DEFAULT_SETTINGS.muteAutomatedCompletions),
   showPlacement: z.boolean().default(DEFAULT_SETTINGS.showPlacement),
+  labelMode: z.enum(LABEL_MODES).optional(),
   hiddenLabels: z.array(z.string()).default([]),
   onlyLabels: z.array(z.string()).default([]),
 });
@@ -58,26 +64,19 @@ export function toggleLabel(labels: readonly string[], name: string, on: boolean
   return on && key ? [...rest, name.trim()] : rest;
 }
 
-export type LabelRule = "default" | "only" | "hide";
+type LabelSettings = Pick<InboxSettings, "labelMode" | "hiddenLabels" | "onlyLabels">;
 
-export function labelRule(
-  settings: Pick<InboxSettings, "hiddenLabels" | "onlyLabels">,
-  name: string,
-): LabelRule {
-  const has = (labels: readonly string[]) =>
-    labels.some((label) => labelKey(label) === labelKey(name));
-  if (has(settings.hiddenLabels)) return "hide";
-  return has(settings.onlyLabels) ? "only" : "default";
+/** Settings saved before modes existed have only hidden labels, which keep hiding. */
+export function labelModeOf(settings: LabelSettings): LabelMode {
+  return settings.labelMode ?? (settings.hiddenLabels.length > 0 ? "hide" : "all");
 }
 
-/** The label lists with `name` moved to `rule`; a label is never in both. */
-export function setLabelRule(
-  settings: Pick<InboxSettings, "hiddenLabels" | "onlyLabels">,
-  name: string,
-  rule: LabelRule,
-): Pick<InboxSettings, "hiddenLabels" | "onlyLabels"> {
-  return {
-    hiddenLabels: toggleLabel(settings.hiddenLabels, name, rule === "hide"),
-    onlyLabels: toggleLabel(settings.onlyLabels, name, rule === "only"),
-  };
+export type LabelFilter = { mode: "only" | "hide"; labels: readonly string[] };
+
+/** The filter in force, or null when every workspace is listed: also while no label is picked. */
+export function labelFilterOf(settings: LabelSettings): LabelFilter | null {
+  const mode = labelModeOf(settings);
+  if (mode === "all") return null;
+  const labels = mode === "only" ? settings.onlyLabels : settings.hiddenLabels;
+  return labels.length > 0 ? { mode, labels } : null;
 }

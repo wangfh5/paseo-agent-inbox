@@ -1,4 +1,4 @@
-import { labelKey } from "../shared/inbox-settings";
+import { type LabelFilter, labelKey } from "../shared/inbox-settings";
 import type { TriageRecords } from "../shared/triage-settings";
 import {
   type AgentEntry,
@@ -60,10 +60,9 @@ export function isSubagent(entry: AgentEntry): boolean {
  * never from whether the parent happens to be listed, so a child of an unlisted, offline or
  * remote parent stays hidden. Agents with no parent metadata are treated as top level.
  *
- * An agent whose workspace carries one of `hiddenLabels` is left out entirely, with every
- * descendant listed (wherever it runs), and is not counted as a subagent of anything.
- * When `onlyLabels` is not empty, so is every agent without one of those labels on its own
- * workspace or an ancestor's. `hiddenLabels` wins over `onlyLabels`.
+ * `labelFilter` hides agents whose workspace carries one of its labels, or lists only those. An
+ * agent matches through its own workspace or a listed ancestor's, so subagents follow their
+ * parent wherever they run. Agents left out are not counted as subagents of anything.
  */
 export function deriveInbox(
   entries: readonly AgentEntry[],
@@ -73,12 +72,12 @@ export function deriveInbox(
     muteAutomatedCompletions?: boolean;
     now: number;
     baselineAt: number;
-    hiddenLabels?: readonly string[];
-    onlyLabels?: readonly string[];
+    labelFilter?: LabelFilter | null;
   },
 ): InboxItem[] {
-  const hiddenLabels = new Set((options.hiddenLabels ?? []).map(labelKey).filter(Boolean));
-  const onlyLabels = new Set((options.onlyLabels ?? []).map(labelKey).filter(Boolean));
+  const { labelFilter } = options;
+  const only = labelFilter?.mode === "only";
+  const picked = new Set(labelFilter?.labels.map(labelKey));
   const keyOf = (entry: AgentEntry) => agentKey(hostOf(entry)?.serverId ?? "", entry.agent.id);
   const parents = new Map<AgentEntry, string>();
   const byKey = new Map<string, AgentEntry>();
@@ -87,29 +86,20 @@ export function deriveInbox(
     const parent = parentAddress(entry.agent, hostOf(entry)?.serverId ?? "");
     if (parent) parents.set(entry, agentKey(parent.serverId, parent.agentId));
   }
-  /** Whether `test` holds for an agent's workspace labels or those of any listed ancestor. */
-  const inherited = (test: (labels: readonly string[] | null) => boolean) => {
-    const results = new Map<AgentEntry, boolean>();
-    const visit = (entry: AgentEntry): boolean => {
-      const known = results.get(entry);
-      if (known !== undefined) return known;
-      results.set(entry, false); // A parent cycle ends here.
-      const parent = byKey.get(parents.get(entry) ?? "");
-      const result = test(workspaceLabelsOf(entry)) || (parent !== undefined && visit(parent));
-      results.set(entry, result);
-      return result;
-    };
-    return visit;
+  const matched = new Map<AgentEntry, boolean>();
+  const matchesLabels = (entry: AgentEntry): boolean => {
+    const known = matched.get(entry);
+    if (known !== undefined) return known;
+    matched.set(entry, false); // A parent cycle ends here.
+    const parent = byKey.get(parents.get(entry) ?? "");
+    // Agents whose labels are unknown stay listed in either mode, so a failed workspace list
+    // never hides a host's agents.
+    const own = workspaceLabelsOf(entry)?.some((name) => picked.has(labelKey(name))) ?? only;
+    const result = own || (parent !== undefined && matchesLabels(parent));
+    matched.set(entry, result);
+    return result;
   };
-  const isHidden = inherited(
-    (labels) => labels?.some((name) => hiddenLabels.has(labelKey(name))) ?? false,
-  );
-  // Unknown labels count as a match, so a failed workspace list never hides a host's agents.
-  const isIncluded = inherited(
-    (labels) => labels?.some((name) => onlyLabels.has(labelKey(name))) ?? true,
-  );
-  const isLeftOut = (entry: AgentEntry) =>
-    (hiddenLabels.size > 0 && isHidden(entry)) || (onlyLabels.size > 0 && !isIncluded(entry));
+  const isLeftOut = (entry: AgentEntry) => Boolean(labelFilter) && matchesLabels(entry) !== only;
   const subagentCounts = new Map<string, number>();
   for (const [entry, parentKey] of parents) {
     if (isLeftOut(entry)) continue;
