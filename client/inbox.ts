@@ -8,12 +8,15 @@ import {
   hostOf,
   matches,
   parentAddress,
+  type ScopedAgentEntry,
   workspaceLabelsOf,
 } from "./monitor";
 import {
   type BaseState,
   baseStateOf,
   effectiveTriage,
+  isBusy,
+  isWaiting,
   type TriageState,
   wantsAttention,
 } from "./triage";
@@ -54,33 +57,14 @@ export function isSubagent(entry: AgentEntry): boolean {
   return parentAddress(entry.agent, hostOf(entry)?.serverId ?? "") !== null;
 }
 
-/**
- * Builds the inbox from raw entries in one pass, so the list, the chips, the sidebar badge and
- * the popover all read the same set. Subagents are identified from their own parent metadata,
- * never from whether the parent happens to be listed, so a child of an unlisted, offline or
- * remote parent stays hidden. Agents with no parent metadata are treated as top level.
- *
- * `labelFilter` hides agents whose workspace carries one of its labels, or lists only those. An
- * agent matches through its own workspace or a listed ancestor's, so subagents follow their
- * parent wherever they run. `hiddenTitles` hides agents by what their title starts with, and
- * their subagents too. Agents left out are not counted as subagents of anything.
- */
-export function deriveInbox(
-  entries: readonly AgentEntry[],
-  records: TriageRecords,
-  options: {
-    showSubagents: boolean;
-    muteAutomatedCompletions?: boolean;
-    now: number;
-    baselineAt: number;
-    labelFilter?: LabelFilter | null;
-    hiddenTitles?: readonly string[];
-  },
-): InboxItem[] {
-  const { labelFilter, hiddenTitles = [] } = options;
+type Filters = { labelFilter?: LabelFilter | null; hiddenTitles?: readonly string[] };
+
+const keyOf = (entry: AgentEntry) => agentKey(hostOf(entry)?.serverId ?? "", entry.agent.id);
+
+/** Each subagent's parent key, the entries by key, and which entries the user's filters hide. */
+function relate(entries: readonly AgentEntry[], { labelFilter, hiddenTitles = [] }: Filters) {
   const only = labelFilter?.mode === "only";
   const picked = new Set(labelFilter?.labels.map(labelKey));
-  const keyOf = (entry: AgentEntry) => agentKey(hostOf(entry)?.serverId ?? "", entry.agent.id);
   const parents = new Map<AgentEntry, string>();
   const byKey = new Map<string, AgentEntry>();
   for (const entry of entries) {
@@ -112,6 +96,84 @@ export function deriveInbox(
   );
   const isLeftOut = (entry: AgentEntry) =>
     (labelFilter ? matchesLabels(entry) !== only : false) || hasHiddenTitle(entry);
+  return { parents, byKey, isLeftOut };
+}
+
+/**
+ * Marks each waiting agent whose hidden subagent, at any depth and on any host, asks for approval.
+ * Nothing else in the inbox would show that request, so it joins the agent's own pending
+ * permissions, also when an error or a request of its own already needs attention. Every rule for those then applies: the agent needs attention, a Settle or Snooze
+ * covers the requests it was made on, and a later request ends it. Subagents the user filtered out
+ * stay out. Used only while subagents are hidden; otherwise they show up themselves.
+ */
+export function surfaceSubagentRequests(
+  entries: readonly AgentEntry[],
+  filters: Filters,
+): readonly AgentEntry[] {
+  const { parents, byKey, isLeftOut } = relate(entries, filters);
+  const requests = new Map<string, { ids: { id: string }[]; at: number }>();
+  for (const entry of entries) {
+    const { agent } = entry;
+    if (agent.pendingPermissions.length === 0 || !parents.has(entry)) continue;
+    if (agent.archivedAt || isLeftOut(entry)) continue;
+    let top: AgentEntry | undefined = entry;
+    const seen = new Set<AgentEntry>();
+    while (top && parents.has(top) && !seen.has(top)) {
+      seen.add(top);
+      top = byKey.get(parents.get(top) ?? "");
+    }
+    if (!top || parents.has(top) || !isWaiting(top.agent)) continue;
+    if (baseStateOf(top.agent) === "running") continue;
+    const key = keyOf(top);
+    const known = requests.get(key) ?? { ids: [], at: 0 };
+    known.ids.push(...agent.pendingPermissions.map(({ id }) => ({ id: `${keyOf(entry)}:${id}` })));
+    known.at = Math.max(known.at, Date.parse(agent.updatedAt) || 0);
+    requests.set(key, known);
+  }
+  if (requests.size === 0) return entries;
+  return entries.map((entry) => {
+    const found = requests.get(keyOf(entry));
+    if (!found) return entry;
+    const pendingPermissions = [
+      ...entry.agent.pendingPermissions,
+      ...found.ids,
+    ] as AgentEntry["agent"]["pendingPermissions"];
+    const marked: ScopedAgentEntry = {
+      ...entry,
+      agent: { ...entry.agent, pendingPermissions },
+      subagentRequestAt: found.at,
+    };
+    return marked;
+  });
+}
+
+/** When a hidden subagent asked for the approval that put this agent in Needs attention. */
+export function subagentRequestAt(item: InboxItem): number | null {
+  return (item.entry as ScopedAgentEntry).subagentRequestAt ?? null;
+}
+
+/**
+ * Builds the inbox from raw entries in one pass, so the list, the chips, the sidebar badge and
+ * the popover all read the same set. Subagents are identified from their own parent metadata,
+ * never from whether the parent happens to be listed, so a child of an unlisted, offline or
+ * remote parent stays hidden. Agents with no parent metadata are treated as top level.
+ *
+ * `labelFilter` hides agents whose workspace carries one of its labels, or lists only those. An
+ * agent matches through its own workspace or a listed ancestor's, so subagents follow their
+ * parent wherever they run. `hiddenTitles` hides agents by what their title starts with, and
+ * their subagents too. Agents left out are not counted as subagents of anything.
+ */
+export function deriveInbox(
+  entries: readonly AgentEntry[],
+  records: TriageRecords,
+  options: Filters & {
+    showSubagents: boolean;
+    muteAutomatedCompletions?: boolean;
+    now: number;
+    baselineAt: number;
+  },
+): InboxItem[] {
+  const { parents, isLeftOut } = relate(entries, options);
   const subagentCounts = new Map<string, number>();
   for (const [entry, parentKey] of parents) {
     if (isLeftOut(entry)) continue;
@@ -138,7 +200,7 @@ export function deriveInbox(
       base,
       triage,
       needsAttention:
-        base !== "running" &&
+        !isBusy(base) &&
         triage === null &&
         wantsAttention(entry.agent, options.baselineAt, options.muteAutomatedCompletions),
       parentKey,
@@ -154,16 +216,21 @@ export function deriveInbox(
  */
 export function sectionOf(item: InboxItem): Section {
   if (item.needsAttention) return "attention";
-  if (item.base === "running") return "working";
+  if (isBusy(item.base)) return "working";
   if (item.triage === "snoozed") return "snoozed";
   return "settled";
 }
 
-/** When the agent began waiting (for attention) or last changed (otherwise). */
+/**
+ * When the agent began waiting, for attention or for something it started (its turn ended then), or
+ * last changed (otherwise). Paseo keeps the turn's end only until the chat is read.
+ */
 export function activityAt(item: InboxItem): number {
   const { agent } = item.entry;
+  const requestAt = subagentRequestAt(item);
+  if (requestAt) return requestAt;
   const attentionAt =
-    item.base === "attention" && agent.attentionTimestamp
+    (item.base === "attention" || item.base === "waiting") && agent.attentionTimestamp
       ? Date.parse(agent.attentionTimestamp)
       : NaN;
   return Number.isNaN(attentionAt) ? Date.parse(agent.updatedAt) : attentionAt;
@@ -209,10 +276,13 @@ export function orderRows(
 export type InboxSections = Record<Section, InboxRow[]>;
 
 const newestFirst = (left: InboxItem, right: InboxItem) => activityAt(right) - activityAt(left);
+const runningFirst = (left: InboxItem, right: InboxItem) =>
+  Number(left.base === "waiting") - Number(right.base === "waiting") || newestFirst(left, right);
 
 /**
  * The search-filtered items split into sections. Attention, Working and Settled list the most
- * recent activity first; Snoozed lists the earliest wake first.
+ * recent activity first, Working with the running agents before the waiting ones; Snoozed lists the
+ * earliest wake first.
  */
 export function buildSections(
   items: readonly InboxItem[],
@@ -232,14 +302,17 @@ export function buildSections(
   const wake = (item: InboxItem) => Date.parse(records[item.key]?.until ?? "") || 0;
   return {
     attention: orderRows(grouped.attention, newestFirst),
-    working: orderRows(grouped.working, newestFirst),
+    working: orderRows(grouped.working, runningFirst),
     snoozed: orderRows(grouped.snoozed, (left, right) => wake(left) - wake(right)),
     settled: orderRows(grouped.settled, newestFirst),
   };
 }
 
+export const SUBAGENT_REQUEST_LABEL = "Subagent needs approval";
+
 export function stateLabel(item: InboxItem): string {
   const { agent } = item.entry;
+  if (subagentRequestAt(item) !== null) return SUBAGENT_REQUEST_LABEL;
   const permissionCount = agent.pendingPermissions.length;
   if (permissionCount > 0) {
     return permissionCount === 1 ? "permission" : `${permissionCount} permissions`;
@@ -251,12 +324,13 @@ export function stateLabel(item: InboxItem): string {
   return agent.status;
 }
 
-export type AgentStatus = "permission" | "error" | "running" | "finished";
+export type AgentStatus = "permission" | "error" | "running" | "waiting" | "finished";
 
 export const STATUS_LABELS: Record<AgentStatus, string> = {
   permission: "Needs permission",
   error: "Error",
   running: "Working",
+  waiting: "Waiting",
   finished: "Finished",
 };
 
@@ -268,7 +342,7 @@ export function statusOf(item: InboxItem): AgentStatus | null {
     return "permission";
   }
   if (agent.status === "error" || agent.attentionReason === "error") return "error";
-  return item.base === "running" ? "running" : "finished";
+  return item.base === "running" || item.base === "waiting" ? item.base : "finished";
 }
 
 /** The badge count, or null when it cannot be trusted yet. A failed or truncated host makes it a lower bound. */

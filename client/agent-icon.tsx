@@ -72,6 +72,13 @@ function StatusRing({ color }: { color: string }) {
   );
 }
 
+/** Paseo's waiting mark: the running ring as 8 still dashes, one across the top, and no dot. */
+function waitingRing(color: string): string {
+  const radius = 4.25;
+  const dash = (Math.PI * radius) / 8;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="${radius}" fill="none" stroke="${color}" stroke-width="1.5" stroke-dasharray="${dash} ${dash}" transform="rotate(-101.25 5 5)"/></svg>`;
+}
+
 /** The status on the icon's bottom-right corner, drawn like the badge on Paseo's project icons. */
 function StatusBadge({
   status,
@@ -84,7 +91,7 @@ function StatusBadge({
   fill: string;
 }) {
   const color = statusColor(colors, status);
-  const size = status === "running" ? 14 : 12;
+  const size = status === "running" || status === "waiting" ? 14 : 12;
   const offset = (ICON_SIZE / 2 - size) / 2 - 2;
   return (
     <View
@@ -99,6 +106,8 @@ function StatusBadge({
     >
       {status === "running" ? (
         <StatusRing color={color} />
+      ) : status === "waiting" ? (
+        <Icon icon={{ svg: waitingRing(color) }} size={10} />
       ) : status === "permission" ? (
         <Text style={{ color: colors.surface0, fontSize: 9, lineHeight: 12, fontWeight: "700" }}>
           !

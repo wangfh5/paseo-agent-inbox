@@ -52,8 +52,20 @@ export function surfacesOf(colors: Colors, sidebar: boolean) {
 
 /** Paseo's status dot colors; themes give plugins only the softer `status*` tones. */
 const STATUS_COLORS: Record<"light" | "dark", Record<AgentStatus, string>> = {
-  light: { permission: "#b37824", error: "#f12e2f", running: "#268ae0", finished: "#299f51" },
-  dark: { permission: "#db932e", error: "#f7796d", running: "#5caaf6", finished: "#35c264" },
+  light: {
+    permission: "#b37824",
+    error: "#f12e2f",
+    running: "#268ae0",
+    waiting: "#268ae0",
+    finished: "#299f51",
+  },
+  dark: {
+    permission: "#db932e",
+    error: "#f7796d",
+    running: "#5caaf6",
+    waiting: "#5caaf6",
+    finished: "#35c264",
+  },
 };
 
 export function statusColor(colors: Colors, status: AgentStatus): string {

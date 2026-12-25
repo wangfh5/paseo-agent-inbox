@@ -35,7 +35,9 @@ import {
   SECTIONS,
   type Section,
   STATUS_LABELS,
+  SUBAGENT_REQUEST_LABEL,
   statusOf,
+  subagentRequestAt,
 } from "./inbox";
 import { delegatedFromServerId, placeOf, title } from "./monitor";
 import { CustomSnoozeModal, SnoozeMenu } from "./snooze-menu";
@@ -443,6 +445,15 @@ function InboxSections({
     const delegatedLabel =
       monitor.hosts.find((other) => other.serverId === delegatedFrom)?.label ?? delegatedFrom;
     return [
+      subagentRequestAt(item) !== null ? (
+        <Text
+          key="request"
+          style={[styles.metaText, { color: statusColor(theme.colors, "permission") }]}
+          numberOfLines={1}
+        >
+          {SUBAGENT_REQUEST_LABEL}
+        </Text>
+      ) : null,
       multiHost && host
         ? metaItem("host", "Server", host.label, hostColor(host.serverId, monitor.hostIds, dark))
         : null,
@@ -458,6 +469,8 @@ function InboxSections({
     const { item, depth } = row;
     const name = title(item.entry);
     const status = statusOf(item);
+    const statusText =
+      subagentRequestAt(item) !== null ? SUBAGENT_REQUEST_LABEL : status && STATUS_LABELS[status];
     const menu = snoozeMenu === item.key;
     const isActive = sidebar?.activeAgentKey === item.key;
     const revealed = hovered === item.key || focused === item.key || menu;
@@ -502,7 +515,7 @@ function InboxSections({
         <View style={styles.rowLine}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Open agent ${name}${status ? `, ${STATUS_LABELS[status]}` : ""}`}
+            accessibilityLabel={`Open agent ${name}${statusText ? `, ${statusText}` : ""}`}
             aria-selected={sidebar && isActive}
             onPress={() => openAgent(item)}
             {...dropPointerFocus}
@@ -526,7 +539,7 @@ function InboxSections({
                 <Text style={[styles.rowTitle, lit && styles.rowTitleLit]} numberOfLines={1}>
                   {name}
                 </Text>
-                {section === "working" ? (
+                {item.base === "running" ? (
                   <Elapsed since={workingSince(item)} style={timeStyle} />
                 ) : Number.isNaN(until) ? (
                   <Text style={timeStyle}>{relativeAge(activityAt(item), now, true)}</Text>
