@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "One inbox for the top-level agents on every connected host, with Settle and Snooze.",
+  "description": "Paseo's sidebar lists workspaces; this inbox lists agents. See what needs you across all hosts, then Settle or Snooze it.",
   "license": "MIT",
   "author": "Fohong Wang (https://github.com/wangfh5)",
   "contributors": [

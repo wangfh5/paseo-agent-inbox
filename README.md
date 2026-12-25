@@ -1,6 +1,15 @@
 # Agent Inbox
 
-An agent-first inbox for [Paseo](https://github.com/getpaseo/paseo): one compact list of the top-level agents on every connected host, with **Settle** and **Snooze** for lightweight attention management. Clicking a row opens the agent's native chat; replies, permission approvals and everything else happen there.
+Paseo's own sidebar is a sidebar for **workspaces**, not for agents (also called sessions or threads: one agent is one chat). Agent Inbox adds what is missing: an **agent-first dashboard** for [Paseo](https://github.com/getpaseo/paseo), where each row is an agent, whichever workspace or host it runs in.
+
+The design is deliberately minimal. Borrowing from the sidebar of [T3 Code](https://github.com/pingdotgg/t3code), it works like an inbox, with every agent in one of four sections:
+
+- **Needs attention**: waiting for your approval, stopped on an error, or finished and not yet settled by you.
+- **Working**: running now.
+- **Snoozed**: put off until a time you pick.
+- **Settled**: handled, or idle with nothing pending.
+
+The goal is to get things done: handle what needs you, then **Settle** it, or **Snooze** it for later. Clicking a row opens the agent's normal Paseo chat, where you reply and approve permissions as usual.
 
 Forked from [omercnet's Agent Monitor](https://github.com/omercnet/paseo-plugins/tree/main/agent-monitor) (4.4.1, commit `eaa702b`). MIT, original copyright retained in `LICENSE`.
 

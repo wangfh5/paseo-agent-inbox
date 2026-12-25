@@ -1,6 +1,17 @@
-Agent 收件箱把你连接的所有主机上的顶层 agent 汇总到同一个地方，并按是否需要你处理来排列。它会添加一个 **Agent inbox** 页面和一个侧栏入口，侧栏徽标显示需要关注的 agent 数量。点击某个 agent 会打开它在 Paseo 中原本的聊天界面，回复、审批权限等操作都在那里完成。
+Paseo 自带的侧栏是 **workspace** 的侧栏，不是 agent 的侧栏（agent 也叫 session 或 thread，一个 agent 就是一个聊天）。Agent 收件箱补上了这一块：一个**以 agent 为中心的面板**，每一行就是一个 agent，不管它在哪个 workspace、哪台主机上运行。
 
-agent 分布在四个区块中，并随状态变化在区块之间移动。**Needs attention** 包含有待审批权限、出错，或已完成但尚未被你 Settle 的 agent。打开聊天查看并不等于 Settle，所以不会因为点开过就从待办里消失；**Working** 包含正在运行的 agent；**Snoozed** 和 **Settled** 是你暂时放下的 agent，Settled 也包括没有待办的空闲 agent。宽屏上分为两栏：左侧上方是需要关注、下方是 Working，右侧上方是 Snoozed、下方是 Settled；窄屏和手机上则排成一列。搜索可以匹配标题、主机、项目、路径和模型。
+设计上刻意保持极简。它借鉴了 [T3 Code](https://github.com/pingdotgg/t3code) 的侧栏，做成收件箱的形式，每个 agent 都在四个区块之一：
+
+- **Needs attention**：等你审批权限、出错，或已完成但你还没有 Settle。
+- **Working**：正在运行。
+- **Snoozed**：推迟到你选定的时间再处理。
+- **Settled**：已经处理完，或空闲且没有待办。
+
+目的是把事情做完（get things done）：处理需要你的 agent，然后 **Settle**；想晚点再处理，就 **Snooze**。
+
+插件会添加一个 **Agent inbox** 页面和一个侧栏入口，侧栏徽标显示需要关注的 agent 数量。点击某个 agent 会打开它在 Paseo 中原本的聊天界面，回复和审批权限都照常在那里完成。
+
+打开聊天查看并不等于 Settle，所以不会因为点开过就从待办里消失。宽屏上分为两栏：左侧上方是 Needs attention、下方是 Working，右侧上方是 Snoozed、下方是 Settled；窄屏和手机上则排成一列。搜索可以匹配标题、主机、项目、路径和模型。
 
 默认隐藏子 agent，列表、计数和徽标都不包含它们。判断依据是 agent 自身 Paseo 元数据中记录的父 agent，因此父 agent 离线、已存档或在其他主机上时，子 agent 同样会被隐藏；被 detach 的 agent 会重新显示为顶层 agent。不会根据标题猜测。所属 workspace 已存档的 agent 不会显示，这与 Paseo 自身侧栏一致。打开 **Show subagents** 设置后，子 agent 会缩进显示在父 agent 下方。
 

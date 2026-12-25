@@ -1,6 +1,17 @@
-Agent inbox lists the top-level agents from every host you are connected to in one place, sorted by what needs you. It adds an **Agent inbox** screen and a sidebar row whose badge counts the agents that need attention. Clicking an agent opens its normal Paseo chat; replies, permission approvals and everything else happen there.
+Paseo's own sidebar is a sidebar for **workspaces**, not for agents (also called sessions or threads: one agent is one chat). Agent inbox adds what is missing: an **agent-first dashboard**, where each row is an agent, whichever workspace or host it runs in.
 
-Agents sit in four sections and move between them as their state changes. **Needs attention** holds agents with a pending permission request, an error, or a finished turn you have not settled. Reading a chat does not settle it, so nothing slips out of the queue just because you opened it. **Working** holds running agents. **Snoozed** and **Settled** hold agents you have put aside, and Settled also holds idle agents with nothing pending. On wide screens the sections form two columns, attention above Working on the left and Snoozed above Settled on the right; on narrow screens and phones they stack in one column. Search matches title, host, project, path and model.
+The design is deliberately minimal. Borrowing from the sidebar of [T3 Code](https://github.com/pingdotgg/t3code), it works like an inbox, with every agent in one of four sections:
+
+- **Needs attention**: waiting for your approval, stopped on an error, or finished and not yet settled by you.
+- **Working**: running now.
+- **Snoozed**: put off until a time you pick.
+- **Settled**: handled, or idle with nothing pending.
+
+The goal is to get things done: handle what needs you, then **Settle** it, or **Snooze** it for later.
+
+The plugin adds an **Agent inbox** screen and a sidebar row whose badge counts the agents that need attention. Clicking an agent opens its normal Paseo chat, where you reply and approve permissions as usual.
+
+Reading a chat does not settle it, so nothing slips out of the queue just because you opened it. On wide screens the sections form two columns, attention above Working on the left and Snoozed above Settled on the right; on narrow screens and phones they stack in one column. Search matches title, host, project, path and model.
 
 Subagents are hidden by default, from the list, the counts and the badge alike. An agent counts as a subagent when its own Paseo metadata names a parent, so children of an offline, archived or remote parent stay hidden too, and a detached agent shows up again as top level. Titles are never used to guess. Agents whose workspace was archived are left out, as in Paseo's own sidebar. A **Show subagents** setting lists them nested under their parents.
 
