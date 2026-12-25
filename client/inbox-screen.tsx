@@ -58,7 +58,7 @@ type InboxViewProps = Pick<PluginSurfaceProps, "theme" | "layout"> & {
   openAgent?(agent: { agentId: string; serverId?: string }): void;
   onOpenSettings(): void;
   /** Present when the inbox renders as Paseo's sidebar, which marks the open agent. */
-  sidebar?: { activeAgentKey: string | null; showWorkspaces(): void };
+  sidebar?: { activeAgentKey: string | null };
 };
 
 type InboxScreenProps = PluginSurfaceProps & {
@@ -709,7 +709,6 @@ function InboxSections({
             {iconButton("Search agents", "Search", () => setSearching(true))}
           </>
         )}
-        {iconButton("Show workspaces", "Folders", sidebar.showWorkspaces)}
         {iconButton("More actions", "Ellipsis", () => setMenuOpen((current) => !current))}
       </View>
       {menuOpen ? (

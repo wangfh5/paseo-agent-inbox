@@ -33,7 +33,7 @@ The inbox can also replace Paseo's workspace list: pick **Agent inbox** in Setti
 ![The inbox as Paseo's sidebar, next to an open agent](docs/images/sidebar-view.png)
 
 - The search field opens from the magnifier and stays open while it has text. **Refresh agents** and **Inbox settings** are under **…**.
-- **Show workspaces**, the folders button at the top, or the same command switches back. Paseo offers a plugin's commands only on pages of the host it is installed on, so the button is the way back from another host's agent.
+- To switch back, pick another view in Settings > Sidebar, or run the same command. Paseo offers the command only on pages of the host the plugin is installed on, so use Settings from another host's agent.
 - It needs Paseo 0.21, the first version with the API to switch views. On older versions the dashboard works as before and the view is not offered.
 
 ## Settle and Snooze

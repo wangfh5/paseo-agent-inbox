@@ -16,14 +16,13 @@ import { INBOX_SIDEBAR_VIEW_ID, InboxSidebarView } from "./client/sidebar-view";
 function contributeSidebarView(client: PluginClientContext): () => void {
   if (!client.sidebarView) return () => {};
   const openSettings = () => client.openSettings("inbox");
-  const showWorkspaces = () => void client.sidebarView.selectDefault();
   const removeView = client.addSidebarView({
     id: INBOX_SIDEBAR_VIEW_ID,
     title: "Agent inbox",
     description: "Agents that need you, working, snoozed and settled, across all hosts",
     // biome-ignore lint/correctness/noComponentHookFactories: created once per installation, not per render; it closes over `client`.
     Component: (props: PluginSidebarViewProps) => (
-      <InboxSidebarView {...props} openSettings={openSettings} showWorkspaces={showWorkspaces} />
+      <InboxSidebarView {...props} openSettings={openSettings} />
     ),
   });
   const removeToggle = client.addCommandCenterItem({
