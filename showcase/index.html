@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Showcase images</title>
+<!-- One 1600x900 image per <section>, picked by ?image=<id>. Built by build.sh. -->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1600px; height: 900px; overflow: hidden; color: #fff; font-family: system-ui, sans-serif;
+    background: linear-gradient(#3a60a8, #1f3568); }
+  section { display: none; position: absolute; inset: 0; }
+  .title { position: absolute; left: 48px; top: 34px; font-size: 50px; line-height: 60px; font-weight: 650; letter-spacing: -0.5px; }
+  .label { position: absolute; font-size: 32px; line-height: 40px; font-weight: 600; color: #ffc46b; }
+  p { position: absolute; font-size: 32px; line-height: 44px; }
+  #dashboard .title, #sidebar .title { left: 155px; }
+  #marks .title { left: 112px; }
+  .shot { position: absolute; border-radius: 12px; box-shadow: 0 0 0 1px #0f1d3d66, 0 14px 40px #0a153366; }
+  .phone { border-radius: 30px; outline: 8px solid #101a33; }
+  /* An enlarged piece of a capture: --x/--y/--s are its place and size there, in screenshot pixels. */
+  .zoom { position: absolute; border-radius: 12px; background: no-repeat #f4f4f4;
+    background-size: calc(var(--w) * var(--k)) auto; width: calc(var(--s) * var(--k)); height: calc(var(--s) * var(--k));
+    background-position: calc(var(--x) * var(--k) * -1) calc(var(--y) * var(--k) * -1); }
+  .marks { --w: 318px; --s: 28px; --k: 2; --x: 12px; left: 620px; background-image: url(captures/marks.png); }
+  .buttons { --w: 780px; --s: 28px; --k: 3; --y: 130px; left: 880px; background-image: url(captures/triage.png); }
+  #marks p { left: 706px; line-height: 56px; white-space: nowrap; }
+  #marks i { position: absolute; left: 494px; width: 102px; border-top: 2px solid #ffffff66; }
+</style>
+</head>
+<body>
+<section id="hero">
+  <div class="title" data-text="title"></div>
+  <div class="label" data-text="dashboard" style="left: 48px; top: 116px"></div>
+  <div class="label" data-text="sidebar" style="left: 822px; top: 116px"></div>
+  <img alt="" class="shot" src="captures/hero-dashboard.png" style="left: 48px; top: 168px; width: 740px">
+  <img alt="" class="shot" src="captures/hero-sidebar.png" style="left: 822px; top: 168px; width: 730px">
+</section>
+<section id="dashboard">
+  <div class="title" data-text="title"></div>
+  <img alt="" class="shot" src="captures/dashboard.png" style="left: 155px; top: 118px; width: 1290px">
+</section>
+<section id="sidebar">
+  <div class="title" data-text="title"></div>
+  <img alt="" class="shot" src="captures/sidebar.png" style="left: 155px; top: 118px; width: 1290px">
+</section>
+<section id="marks">
+  <div class="title" data-text="title"></div>
+  <img alt="" class="shot" src="captures/marks.png" style="left: 112px; top: 116px; width: 358px">
+</section>
+<section id="triage">
+  <div class="title" data-text="title"></div>
+  <img alt="" class="shot" src="captures/triage.png" style="left: 48px; top: 118px; width: 780px">
+  <div class="zoom buttons" style="--x: 322px; top: 210px"></div>
+  <div class="label" data-text="settle" style="left: 992px; top: 206px"></div>
+  <p data-text="settleText" style="left: 992px; top: 250px; width: 550px"></p>
+  <div class="zoom buttons" style="--x: 346px; top: 480px"></div>
+  <div class="label" data-text="snooze" style="left: 992px; top: 476px"></div>
+  <p data-text="snoozeText" style="left: 992px; top: 520px; width: 550px"></p>
+</section>
+<section id="phone">
+  <div class="title" data-text="title"></div>
+  <p data-text="text" style="left: 48px; top: 130px; width: 540px; font-size: 36px; line-height: 52px"></p>
+  <div class="label" data-text="dashboard" style="left: 660px; top: 44px"></div>
+  <div class="label" data-text="sidebar" style="left: 1122px; top: 44px"></div>
+  <img alt="" class="shot phone" src="captures/phone-dashboard.png" style="left: 660px; top: 104px; width: 370px">
+  <img alt="" class="shot phone" src="captures/phone-sidebar.png" style="left: 1122px; top: 104px; width: 370px">
+</section>
+<script>
+  const query = new URLSearchParams(location.search);
+  const section = document.getElementById(query.get("image") ?? "hero");
+  section.style.display = "block";
+  // Each caption of the marks image: its mark's place in captures/marks.png, in screenshot pixels.
+  const MARKS = { finished: 47, subagent: 101, error: 155, approval: 209, running: 309, waiting: 417, snoozed: 517, settled: 617 };
+  const script = document.createElement("script");
+  script.src = `captions.${query.get("lang") ?? "en"}.js`;
+  script.onload = () => {
+    const captions = window.CAPTIONS[section.id];
+    if (section.id === "marks")
+      for (const [key, y] of Object.entries(MARKS)) {
+        const middle = 116 + (y + 14) * (358 / 318);
+        section.insertAdjacentHTML("beforeend", `<i style="top: ${middle}px"></i>
+          <div class="zoom marks" style="--y: ${y}px; top: ${middle - 28}px"></div><p data-text="${key}" style="top: ${middle - 28}px"></p>`);
+      }
+    for (const node of section.querySelectorAll("[data-text]")) node.textContent = captions[node.dataset.text];
+  };
+  document.head.append(script);
+</script>
+</body>
+</html>
