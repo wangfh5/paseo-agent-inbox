@@ -18,10 +18,6 @@ Paseo's own sidebar lists **workspaces**. Here each row is an **agent** (also ca
 
 The list, actions, settings, and Settle and Snooze records are shared: settle an agent in one and it is settled in the other. The sidebar view is off until you pick it, and the dashboard stays available while it is on.
 
-![The dashboard: Needs attention and Working on the left, Snoozed and Settled on the right, beside Paseo's workspace list](docs/images/dashboard.png)
-
-![The sidebar view: the same sections in place of the workspace list, next to an open agent chat](docs/images/sidebar.png)
-
 To switch back, pick another view in **Settings > Sidebar**, or run the same command. Paseo offers the command only on pages of the host the plugin is installed on, so use Settings from another host's agent.
 
 ## What you see
@@ -42,8 +38,6 @@ The badge next to **Agent Inbox** counts the agents in Needs attention. Subagent
 ![An agent's Settle and Snooze buttons, with the Snooze menu open](docs/images/triage.png)
 
 On phones both views use one column, and Settle and Snooze are always visible. Paseo keeps its own top block fixed above the sidebar view.
-
-<img src="docs/images/phone.png" width="640" alt="The dashboard and the sidebar view on a phone">
 
 ## Install
 
@@ -147,8 +141,6 @@ paseo daemon start --home $W/home
 paseo plugin install $W/x/package --host 127.0.0.1:6799 --json   # expect "status": "running"
 paseo daemon stop --home $W/home
 ```
-
-The images in `docs/images` are built from the screenshots, layout and captions in `showcase/`, all taken with mock agents. For another language, copy `captions.en.js` and run `showcase/build.sh <lang>`.
 
 ## Differences from Agent Monitor
 

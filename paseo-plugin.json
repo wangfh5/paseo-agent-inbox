@@ -9,14 +9,7 @@
     }
   },
   "icon": "icon.png",
-  "media": [
-    "docs/images/hero.png",
-    "docs/images/dashboard.png",
-    "docs/images/sidebar.png",
-    "docs/images/marks.png",
-    "docs/images/triage.png",
-    "docs/images/phone.png"
-  ],
+  "media": ["docs/images/hero.png", "docs/images/marks.png", "docs/images/triage.png"],
   "requirements": {
     "paseo": ">=0.14.0"
   }
