@@ -125,11 +125,11 @@ npm run check       # biome
 
 Pure logic lives in `client/triage.ts` (signatures, new-event detection, snooze and pruning) and `client/inbox.ts` (top-level and label filters, views, counts, ordering). `client/use-inbox.ts` combines the multi-host query (`client/monitor-data.ts`, inherited), the triage store (`client/triage-store.ts`) and the preferences into the one derivation every surface reads.
 
-To verify an install the way users get it, install a packed copy into an isolated daemon, never `~/.paseo`:
+To verify an install the way users get it, install a packed copy into an isolated daemon, never `~/.paseo`. Dictation is off in its config because a fresh home would otherwise download a 482 MB speech model:
 
 ```sh
 W=$(mktemp -d); mkdir -p $W/home $W/x
-echo '{"version":1,"daemon":{"listen":"127.0.0.1:6799"},"pluginsEnabled":true}' > $W/home/config.json
+echo '{"version":1,"daemon":{"listen":"127.0.0.1:6799"},"pluginsEnabled":true,"features":{"dictation":{"enabled":false}}}' > $W/home/config.json
 npm pack --ignore-scripts --pack-destination $W && tar -xzf $W/*.tgz -C $W/x
 paseo daemon start --home $W/home
 paseo plugin install $W/x/package --host 127.0.0.1:6799 --json   # expect "status": "running"
