@@ -81,7 +81,7 @@ Reading the chat is not an event: opening an agent clears Paseo's unread flag, b
 
 ### Storage
 
-The records live in a host-scoped Paseo settings document (`triage`) of the host the plugin is installed on. It is atomic and revisioned, survives plugin reloads, daemon restarts and reconnects, and is shared live by every client of that host. Writes happen only on user actions and when a record has become obsolete, never on polling. Revision conflicts between clients are retried against the fresh document. Records of agents on offline hosts are kept; they expire after 30 days unobserved.
+The records live in a host-scoped Paseo settings document (`triage`) of the host the plugin is installed on. It is atomic and revisioned, survives plugin reloads, daemon restarts and reconnects, and is shared live by every client of that host. Writes happen only on user actions and when a record has become obsolete, never on polling. Revision conflicts between clients are retried against the fresh document. An action that cannot be saved stays queued in the open app and visible, with the error shown, and is tried again every 5 seconds until the host is reachable; closing or reloading the app before then loses it. Records of agents on offline hosts are kept; they expire after 30 days unobserved.
 
 **Install the plugin on one host.** Records from every host are stored on that one. If you install it on several hosts, each keeps its own separate Settle/Snooze state, and the sidebar uses whichever host you last picked for the plugin.
 

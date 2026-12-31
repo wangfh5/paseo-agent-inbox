@@ -1,17 +1,66 @@
-import { useSettings } from "@getpaseo/plugin/client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { settingsRpc } from "@getpaseo/plugin";
+import { useRpc, useSettings } from "@getpaseo/plugin/client";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { type TriageRecords, triageSettings } from "../shared/triage-settings";
 import { applyOps, type Observation, planTriageWrite, type TriageOp } from "./triage";
 
-const MAX_FAILURES = 3;
+/** Pause after a failed request. While the host is offline an attempt fails locally. */
+const RETRY_DELAY_MS = 5_000;
+
+// `useSettings().save` only says whether a write worked; the RPC under it says why it did not.
+const writeRpc = settingsRpc(triageSettings.id).write;
+
+type Shared = {
+  /** User actions not saved yet, oldest first. */
+  pending: readonly TriageOp[];
+  /** Why the last user action was not saved; cleared by the next one that is. */
+  problem: string | null;
+  /** One request at a time, held through the pause after a failure. */
+  busy: boolean;
+};
 
 /**
- * One write at a time per client bundle. The sidebar row and the screen both hold the store; the
- * lock keeps them from racing each other's revision. Writes from other clients surface as
- * revision conflicts and are retried against the fresh document.
+ * One queue and one lock per client bundle. The sidebar row and the screen both mount the store:
+ * sharing the queue lets either save what the other queued, also after the other unmounted.
  */
-let writeInFlight = false;
-let consecutiveFailures = 0;
+let shared: Shared = { pending: [], problem: null, busy: false };
+const listeners = new Set<() => void>();
+
+function update(change: Partial<Shared>): void {
+  shared = { ...shared, ...change };
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function apply(op: TriageOp): void {
+  update({ pending: [...shared.pending, op] });
+}
+
+/**
+ * Runs one request under the lock. Releasing it re-renders every store, which picks what is next.
+ * Only a failed user action is reported: failed housekeeping costs the user nothing.
+ */
+async function runExclusive(op: TriageOp | undefined, request: () => Promise<void>): Promise<void> {
+  update({ busy: true });
+  try {
+    await request();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (op) update({ problem: `Could not save inbox state: ${reason}` });
+    await pause();
+  }
+  update({ busy: false });
+}
+
+function pause(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+}
 
 export type TriageStore = {
   /** Saved records with this client's pending changes applied; null while loading. */
@@ -24,64 +73,60 @@ export type TriageStore = {
 };
 
 /**
- * The inbox's own triage document. User actions are applied optimistically and saved in order.
+ * The inbox's own triage document. User actions are applied optimistically and saved one by one,
+ * in order; an action leaves the queue only when it is saved or the host rejects it as invalid.
  * When `observation` is present, records that can never apply again are dropped in the same
  * write (see `obsoleteKeys`). Nothing here reads or writes agent or workspace data.
  */
 export function useTriageStore(observation: Observation | null): TriageStore {
   const state = useSettings(triageSettings);
-  const [pending, setPending] = useState<readonly TriageOp[]>([]);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
+  const write = useRpc(writeRpc);
+  const queue = useSyncExternalStore(subscribe, () => shared);
   // Stands in for the baseline until the first client has written it.
   const [mountedAt] = useState(() => new Date().toISOString());
 
   useEffect(() => {
-    void retry;
-    if (state.status !== "ready" || state.saving || writeInFlight) return;
-    if (consecutiveFailures >= MAX_FAILURES && pending.length === 0) return;
-    const ops = pending;
-    const planned = planTriageWrite(state.values.records, ops, observation, Date.now());
-    const needsBaseline = state.values.baselineAt === null;
-    if (planned === null && !needsBaseline) {
-      if (ops.length > 0) setPending((current) => current.slice(ops.length));
+    void queue;
+    // Read live: the other mounted store may have taken the lock since this render.
+    if (shared.busy) return;
+    const op = shared.pending[0];
+    if (state.status === "error" && op) {
+      void runExclusive(op, async () => {
+        await pause();
+        await state.reload();
+      });
+      return;
+    }
+    if (state.status !== "ready") return;
+    const { revision } = state;
+    const planned = planTriageWrite(state.values.records, op ? [op] : [], observation, Date.now());
+    const dequeued = () => (op ? shared.pending.slice(1) : shared.pending);
+    if (planned === null && state.values.baselineAt !== null) {
+      if (op) update({ pending: dequeued(), problem: null });
       return;
     }
     const values = {
       records: planned ?? state.values.records,
       baselineAt: state.values.baselineAt ?? mountedAt,
     };
-    writeInFlight = true;
-    void state.save(values, state.revision).then(async (ok) => {
-      writeInFlight = false;
-      if (ok) {
-        consecutiveFailures = 0;
-        setProblem(null);
-        setPending((current) => current.slice(ops.length));
-        return;
+    void runExclusive(op, async () => {
+      const result = await write({ revision, values });
+      if (result.status === "invalid") {
+        // Retrying cannot help. Drop the action so the ones behind it still get saved.
+        if (op) update({ pending: dequeued() });
+        throw new Error(result.error);
       }
-      consecutiveFailures += 1;
-      if (consecutiveFailures >= MAX_FAILURES) {
-        setProblem(state.saveError ?? "Could not save inbox state");
-        setPending((current) => current.slice(ops.length));
-        return;
-      }
-      // Usually a revision conflict with another client: re-read, then re-apply the same ops.
+      // Saved, or changed by another client: either way the next write needs the fresh document.
       await state.reload();
-      setRetry((value) => value + 1);
+      if (result.status === "saved") update({ pending: dequeued(), problem: null });
     });
-  }, [mountedAt, observation, pending, retry, state]);
+  }, [mountedAt, observation, queue, state, write]);
 
   const saved = state.status === "ready" ? state.values.records : null;
   const records = useMemo(() => {
-    if (saved) return applyOps(saved, pending);
-    // An unreadable document must not take the inbox down: show agents without triage.
-    return state.status === "loading" ? null : {};
-  }, [pending, saved, state.status]);
-  const apply = useCallback((op: TriageOp) => {
-    consecutiveFailures = 0;
-    setPending((current) => [...current, op]);
-  }, []);
+    // An unreadable document must not take the inbox down: show agents without saved triage.
+    return state.status === "loading" ? null : applyOps(saved ?? {}, queue.pending);
+  }, [queue.pending, saved, state.status]);
   const readProblem =
     state.status === "invalid" || state.status === "error"
       ? `Inbox state unavailable: ${state.error}`
@@ -93,5 +138,5 @@ export function useTriageStore(observation: Observation | null): TriageStore {
         ? null
         : mountedAt;
   const baselineAt = baselineIso === null ? null : Date.parse(baselineIso);
-  return { records, baselineAt, problem: readProblem ?? problem, apply };
+  return { records, baselineAt, problem: readProblem ?? queue.problem, apply };
 }
