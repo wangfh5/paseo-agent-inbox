@@ -32,13 +32,14 @@ export function mix(from: string, to: string, amount: number): string {
 }
 
 /**
- * The background and the row fills on it. The theme has no token for Paseo's sidebar color: it is
- * `surface2` in light themes and `surface0` in dark ones. The fills step toward the foreground by
- * about as much as Paseo's own sidebar rows do.
+ * The background and the row fills on it. The theme has no token for Paseo's sidebar color: beside
+ * the page it is `surface2` in light themes and about `surface0` in dark ones. In the compact
+ * layout the sidebar covers the page and, since Paseo 0.23, has the page's `surface0`. The fills
+ * step toward the foreground by about as much as Paseo's own sidebar rows do.
  */
-export function surfacesOf(colors: Colors, sidebar: boolean) {
+export function surfacesOf(colors: Colors, sidebar: boolean, compact: boolean) {
   const dark = isDark(colors);
-  const base = sidebar && !dark ? colors.surface2 : colors.surface0;
+  const base = sidebar && !compact && !dark ? colors.surface2 : colors.surface0;
   return {
     base,
     hover: mix(base, colors.foreground, dark ? 0.04 : 0.07),

@@ -98,7 +98,11 @@ export function InboxScreen(props: InboxScreenProps) {
 export function InboxView(props: InboxViewProps) {
   const inbox = useInbox(props.sidebar ? SIDEBAR_CLOCK_MS : CLOCK_INTERVAL_MS);
   if (!inbox.settings) {
-    const { base } = surfacesOf(props.theme.colors, props.sidebar !== undefined);
+    const { base } = surfacesOf(
+      props.theme.colors,
+      props.sidebar !== undefined,
+      props.layout.compact,
+    );
     return (
       <View style={{ flex: 1, padding: 24, backgroundColor: base }}>
         <Text style={{ color: props.theme.colors.foregroundMuted }}>Loading inbox…</Text>
@@ -114,10 +118,10 @@ type Theme = PluginSurfaceProps["theme"];
  * Sizes, spacing and type follow Paseo's own sidebar, for the sidebar view and the dashboard
  * alike. The two differ in their background (see `surfacesOf`) and toolbar.
  */
-function useStyles(theme: Theme, sidebar: boolean, touch: boolean) {
+function useStyles(theme: Theme, sidebar: boolean, compact: boolean, touch: boolean) {
   return useMemo(() => {
     const { foreground, foregroundMuted: muted } = theme.colors;
-    const surfaces = surfacesOf(theme.colors, sidebar);
+    const surfaces = surfacesOf(theme.colors, sidebar, compact);
     const small = theme.fontSize?.sm ?? 12;
     const row = { flexDirection: "row" as const, alignItems: "center" as const };
     const centered = { alignItems: "center" as const, justifyContent: "center" as const };
@@ -280,7 +284,7 @@ function useStyles(theme: Theme, sidebar: boolean, touch: boolean) {
         paddingBottom: 6,
       },
     };
-  }, [theme, sidebar, touch]);
+  }, [theme, sidebar, compact, touch]);
 }
 
 /**
@@ -320,7 +324,7 @@ function InboxSections({
   const { monitor, triage, now } = inbox;
   // Touch screens have no hover: keep row actions visible there.
   const touch = layout.compact || Platform.OS !== "web";
-  const styles = useStyles(theme, sidebar !== undefined, touch);
+  const styles = useStyles(theme, sidebar !== undefined, layout.compact, touch);
   const { surfaces } = styles;
   const { foregroundMuted: muted } = theme.colors;
   const dark = isDark(theme.colors);
