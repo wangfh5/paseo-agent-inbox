@@ -17,14 +17,19 @@ const dark = {
 
 describe("surfacesOf", () => {
   test("uses the sidebar's color in the sidebar and the page's elsewhere", () => {
-    expect(surfacesOf(light, true).base).toBe("#f4f4f5");
-    expect(surfacesOf(light, false).base).toBe("#ffffff");
-    expect(surfacesOf(dark, true).base).toBe("#181b1a");
+    expect(surfacesOf(light, true, false).base).toBe("#f4f4f5");
+    expect(surfacesOf(light, false, false).base).toBe("#ffffff");
+    expect(surfacesOf(dark, true, false).base).toBe("#181b1a");
+  });
+
+  test("uses the page's color in the sidebar that covers the page on phones", () => {
+    expect(surfacesOf(light, true, true).base).toBe("#ffffff");
+    expect(surfacesOf(dark, true, true).base).toBe("#181b1a");
   });
 
   test("keeps the hovered and the open row apart from the background and each other", () => {
     for (const colors of [light, dark]) {
-      const { base, hover, active } = surfacesOf(colors, true);
+      const { base, hover, active } = surfacesOf(colors, true, false);
       expect(new Set([base, hover, active]).size).toBe(3);
     }
   });
